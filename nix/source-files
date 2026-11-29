@@ -1,0 +1,1 @@
+# Only flake.nix, flake.lock and nix/ are needed to evaluate this tool environment.

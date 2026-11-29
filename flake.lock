@@ -1,0 +1,45 @@
+{
+  "nodes": {
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1795371335,
+        "narHash": "sha256-oa2P5WZer1A4wuhatl92JyHHEjrrOdIyuvTuI5LUi9Q=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "619c39f6eac5d1ed6b8f073a9414baf7034b2356",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "619c39f6eac5d1ed6b8f073a9414baf7034b2356",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "nixpkgs": "nixpkgs",
+        "toolchainSource": "toolchainSource"
+      }
+    },
+    "toolchainSource": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795786819,
+        "narHash": "sha256-dkWpSLZFDXKOEcpzyBLoM8RLJNNkzILF0tPwJRvVzEA=",
+        "owner": "IgneousRed",
+        "repo": "odin-lint",
+        "rev": "6cca8868fa34b8ddd291e358ae640571a60c80e4",
+        "type": "github"
+      },
+      "original": {
+        "owner": "IgneousRed",
+        "repo": "odin-lint",
+        "rev": "6cca8868fa34b8ddd291e358ae640571a60c80e4",
+        "type": "github"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}

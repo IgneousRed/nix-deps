@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Check a vendored launcher or prepare an updated, detached Git worktree."""
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+OWNER = Path(__file__).resolve().parents[1]
+SOURCE = 'nix-project-dev'
+LOCK = 'nix-project-dev.lock.json'
+FILES = ('scripts/dev', 'scripts/environment-exec.py')
+
+
+def git(repo, *args):
+    return subprocess.check_output(['git', '--no-replace-objects', '-C', str(repo), *args])
+
+
+def release(revision):
+    if not isinstance(revision, str) or not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', revision):
+        raise ValueError('an exact full Git commit ID is required')
+    if git(OWNER, 'cat-file', '-t', revision).strip() != b'commit':
+        raise ValueError('revision is not a commit')
+    contents = {}
+    for name in FILES:
+        entry = git(OWNER, 'ls-tree', revision, '--', name)
+        if not entry.startswith(b'100755 blob '):
+            raise ValueError(f'{name}: missing or not executable in the selected revision')
+        contents[name] = git(OWNER, 'show', f'{revision}:{name}')
+    lock = {
+        'source': SOURCE,
+        'version': git(OWNER, 'show', f'{revision}:VERSION').decode().strip(),
+        'revision': revision,
+        'sha256': {name: hashlib.sha256(data).hexdigest() for name, data in contents.items()},
+    }
+    return lock, contents
+
+
+def check_files(project, contents):
+    scripts = project / 'scripts'
+    if scripts.is_symlink() or not scripts.is_dir():
+        raise ValueError('scripts must be a real directory')
+    for name, expected in contents.items():
+        path = project / name
+        if path.is_symlink() or not path.is_file() or path.read_bytes() != expected:
+            raise ValueError(f'{name} differs from the pinned source; not overwriting it')
+        if not path.stat().st_mode & 0o100:
+            raise ValueError(f'{name} lost its executable mode')
+
+
+def check(project):
+    path = project / LOCK
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f'{LOCK} is missing or not a regular file')
+    lock = json.loads(path.read_text())
+    if not isinstance(lock, dict):
+        raise ValueError('invalid launcher lock')
+    expected, contents = release(lock.get('revision'))
+    if lock != expected:
+        raise ValueError('launcher lock differs from its recorded source commit')
+    check_files(project, contents)
+
+
+def check_base(project, contents):
+    path = project / LOCK
+    if path.exists() or path.is_symlink():
+        check(project)
+    else:
+        # First adoption records existing copies, never overwrites unknown code.
+        check_files(project, contents)
+
+
+def update(project, revision, output):
+    lock, contents = release(revision)
+    if Path(os.fsdecode(git(project, 'rev-parse', '--show-toplevel').rstrip(b'\n'))).resolve() != project:
+        raise ValueError('select the consumer repository root')
+    dirty = git(project, 'status', '--porcelain', '--untracked-files=all', '--', LOCK, *FILES)
+    if dirty:
+        raise ValueError('commit or resolve local launcher/lock edits before updating')
+    check_base(project, contents)
+    head = git(project, 'rev-parse', 'HEAD').decode().strip()
+    output = output.parent.resolve(strict=True) / output.name
+    if not output.name or output.is_relative_to(project) or output.is_relative_to(OWNER):
+        raise ValueError('select a new destination outside the consumer and source checkouts')
+    if os.path.lexists(output):
+        raise ValueError('destination already exists')
+
+    with tempfile.TemporaryDirectory(prefix='.nix-project-dev-', dir=output.parent) as tmp:
+        draft = Path(tmp) / 'checkout'
+        git(project, 'worktree', 'add', '--quiet', '--detach', str(draft), head)
+        try:
+            check_base(draft, contents)
+            for name, data in contents.items():
+                path = draft / name
+                if path.read_bytes() != data:
+                    path.write_bytes(data)
+            (draft / LOCK).write_text(json.dumps(lock, indent=2) + '\n')
+            check(draft)
+            # Serialize concurrent publishers; never move into an existing directory.
+            fd = os.open(output.parent, os.O_RDONLY)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                if os.path.lexists(output):
+                    raise ValueError('destination already exists')
+                git(project, 'worktree', 'move', str(draft), str(output))
+            finally:
+                os.close(fd)
+        finally:
+            if draft.exists():
+                git(project, 'worktree', 'remove', '--force', str(draft))
+    print(f'Prepared {output} at {head}; review, test and integrate through the consumer repository.')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('check').add_argument('project', type=Path)
+    cmd = commands.add_parser('update')
+    cmd.add_argument('project', type=Path)
+    cmd.add_argument('--revision', required=True)
+    cmd.add_argument('--output', required=True, type=Path)
+    args = parser.parse_args()
+    project = args.project.resolve(strict=True)
+    if args.command == 'check':
+        check(project)
+        print('Vendored launcher matches its exact source commit.')
+    else:
+        update(project, args.revision, args.output)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f'sync: {error}')
