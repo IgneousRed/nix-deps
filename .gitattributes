@@ -1,1 +1,4 @@
 AGENTS.md export-ignore
+**/AGENTS.md export-ignore
+# Unified-diff context must retain the upstream source's whitespace.
+*.patch -whitespace

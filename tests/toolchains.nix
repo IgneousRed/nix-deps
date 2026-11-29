@@ -1,0 +1,45 @@
+# Evaluation only: no compiler, environment or optional tool is realized.
+{ flake }:
+let
+  identity = package: {
+    version = package.version or "";
+    derivation = package.drvPath;
+    output = toString package;
+  };
+  selected = system:
+    let
+      toolchain = flake.lib.toolchain.${system};
+      factory = flake.lib.mkToolchain { inherit system; };
+      packages = {
+        inherit (toolchain) odin python git nodejs raylib raylibStatic;
+        inherit (toolchain.llvmPackages) clang llvm lld stdenv;
+      };
+    in assert builtins.all
+      (name: packages.${name}.drvPath == (factory.${name} or factory.llvmPackages.${name}).drvPath)
+      (builtins.attrNames packages);
+    builtins.mapAttrs (_: identity) packages;
+  # The output shape must remain inspectable even if nixpkgs cannot be fetched.
+  lazy = (import ../flake.nix).outputs {
+    nixpkgs = throw "Root flake inspection forced nixpkgs";
+  };
+  native = flake.lib.toolchain.aarch64-darwin;
+in
+assert builtins.attrNames lazy == [ "lib" ];
+assert builtins.attrNames lazy.lib.toolchain == [ "aarch64-darwin" "x86_64-linux" ];
+assert lazy.lib.systems == [ "aarch64-darwin" "x86_64-linux" ];
+assert !(builtins.tryEval (flake.lib.mkToolchain { system = "x86_64-darwin"; })).success;
+assert native.odin.version == "dev-2026-11a";
+assert native.native.version == "23.1.6";
+assert native.python.version == "3.15.2";
+assert native.dependencies.rust.packages.stable.rustc.version == "1.100.1";
+{
+  systems = builtins.listToAttrs (map (system: {
+    name = system;
+    value = selected system;
+  }) flake.lib.systems);
+  nativeDependencies = builtins.mapAttrs (_: identity)
+    (builtins.removeAttrs native.dependencies [ "rust" "perlPackages" ]);
+  rust = builtins.mapAttrs (_: identity) {
+    inherit (native.dependencies.rust.packages.stable) rustc cargo;
+  };
+}

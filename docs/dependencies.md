@@ -1,0 +1,123 @@
+# Shared dependency selection
+
+## Version and source contract
+
+The root `flake.lock` owns the catalog for every consumer. Consumers pin a full
+`nix-deps` Git revision and follow `nix-deps/nixpkgs`; they must not replace this
+input with another catalog while claiming identical toolchains. `lib.pkgs`
+contains the unmodified package sets. `lib.toolchain` selects the reviewed
+platform recipes. `lib.mkToolchain { system = ...; }` selects the same recipes
+and package sets, not a configurable second provider.
+
+The initial `0.1.0` release uses these selections:
+
+| Component | Exact selection |
+| --- | --- |
+| Nixpkgs | `9de57ddbd4f8f6001f08020a2db0187e2e499888` |
+| Nixpkgs NAR | `sha256-8omOVUM/+vAkYC4l6/ahB3tEN8S4+nAvGnVrnP8Dw+Q=` |
+| Odin | `dev-2026-11a`, `9a6991685ddf663956d9836602eb421e141fc443` |
+| Odin unpacked source | `sha256-LzvPcA6CA0p9DZi1cuFUizDPkVODMZ0OC9/y+NAO0Kc=` |
+| Darwin native LLVM/Clang/LLD | `23.1.6`; immutable GHCR bottle digests/hashes in `nix/llvm23/llvm23-package.nix` |
+| Linux LLVM/Clang/LLD | `22.1.8`, from the locked catalog |
+| Python | `3.15.2`; Darwin full-LTO native compiler recipe, Linux catalog recipe |
+| Raylib | `6.2`, native static and dynamic bindings preserved |
+| Git | `2.56.1` |
+| Node | `26.13.1` stable LTS, optional |
+| Darwin Git build Rust/Cargo | `1.100.1`; unchanged upstream family and exact source/bootstrap hashes under `nix/llvm23/upstream/` |
+| Public suffix data | `a41d76414645d0089818616ea680f45238f35c83` (2026-11-29) |
+
+The native source overrides and their hashes live in
+`nix/llvm23/native-sources.nix`; CPAN runtime/build/test sources and licenses live
+in `nix/llvm23/perl-sources.nix`. The locked catalog owns all other transitive
+source pins and hashes. `nix/llvm23/SHA256SUMS` covers the portable recipe unit;
+the upstream manifest separately records vendored Nixpkgs provenance.
+
+## Read-only update review
+
+Reviewed on 2026-11-29 against upstream GitHub releases/tags, the official
+kernel.org Git directory, CPAN and MetaCPAN release metadata, GNU source/patch
+directories, SQLite, Python, Node, MIT Kerberos and GNOME release indexes.
+GitHub's release flag alone is insufficient: Node's `v27.0.0-alpha.*` releases
+were excluded by their version names even though their prerelease flag was
+false. Perl's odd development branch was likewise excluded.
+
+The reviewed changes from the imported unit are the newer Nixpkgs snapshot,
+Rust/Cargo `1.100.1` and public suffix data. Odin, LLVM, Raylib, Python, Git,
+Node and all 31 pinned CPAN modules were already at their compatible stable
+selections. The native overrides retain Zstd 1.6.0, Zlib 1.4, Expat 2.11.0,
+SQLite 3.54.1, Readline 8.3p6, Perl 5.44.0, libffi 3.8.2, GLFW 3.5.1,
+CMake 4.5.1, libarchive 3.8.11, libplist 2.8.1, libedit 20260512-3.1,
+libunistring 1.5, libiconv 1.19.1, Kerberos 1.22.3, ICU 79.1,
+libgit2 1.9.7, curl 8.23.0, libpsl 0.23.3 and the recorded Node library releases.
+
+The newer catalog already includes Zlib 1.4, Kerberos 1.22.3 and the Darwin
+RPC support-link correction, and CMake's host `uname` root policy. The obsolete
+override/patch transformations were removed rather than applied twice. Both new
+catalog Perl backports apply to the selected 5.44.0 source, along with the
+existing provider patches; they remain enabled. The native libgit2 correction
+and its complete checkout/utility test policy remain unchanged.
+
+The source archives' recorded hashes were checked for the CMake/Perl patch
+checks, and every selected patch applied cleanly. Rust's source checksum and
+all 17 bootstrap checksums match its official release metadata. Evaluation of
+a Git-free source export produced the same component derivation/output
+identities as the maintainer checkout on both platforms. The 28 offline Python
+tests, shell syntax check, flake check without builds and full component
+evaluation passed. These are source/evaluation proofs, not native build proofs.
+
+Repeat the read-only release review before changing pins or committing a
+dependency update. Compare upstream stable version names with the declared
+selection and evaluate `tests/toolchains.nix`; neither operation updates locks
+or realizes tools. Review a Nixpkgs change as a recipe change, not merely a list
+of version strings. Do not infer compatibility from a newer release's existence.
+
+## Compatibility holds
+
+1. Linux retains LLVM 22.1.8. The Apple Silicon LLVM bottle recipe cannot be
+   reused on Linux, and native Linux verification remains outstanding. Updating
+   this compiler boundary requires its own compatibility work.
+2. OpenSSL stays on the supported 3.5.9 LTS ABI. The Python, Net::SSLeay and Node
+   constraints described in the native README still apply; OpenSSL 4 is not a
+   compatible automatic upgrade of this graph.
+3. Tcl stays at 8.6.18 for the existing SQLite/Expect/DejaGNU interface. Tcl 9.1
+   is a different ABI, not an interchangeable dependency update.
+4. Cctools stays at 1010.6 to retain the recipe's assembler, prebinding and
+   legacy support commands. The SDK retains its 14.4 headers/frameworks and
+   SDK 27 C++ link stubs. Do not discard required tools/APIs to force reuse.
+5. Emscripten and consumer-specific Python/ML, Java or web environments are not
+   replaced by this native toolchain. Their own platform/ABI checks still apply.
+
+## Evaluation, realization and migration cost
+
+The root exports only `lib`. Its shape can be inspected without even forcing
+the Nixpkgs input, and the evaluation test proves this with a deliberately
+failing input. There are no eager packages, development shells or build checks.
+Selecting a tool's derivation evaluates its recipe; entering a consumer
+environment or building the selected component realizes the closure. A cold
+evaluation can fetch Nixpkgs and small recipe inputs, not heavy compilers.
+
+The refreshed catalog changes actual derivation/output identities even when
+versions stay the same. The previous native LLVM output was
+`kd20lq4w2nkywysxhqjd0mbid3hp1mwl-llvm-native-23.1.6`; the refreshed one is
+`pzwknhhncjrcq086bjiipzsp60z7hgsm-llvm-native-23.1.6`. They are not the same
+store object. The previous native output's NAR size was 1,871,510,264 bytes
+(about 1.74 GiB); a refreshed native realization should be of similar size,
+not counted as reused bytes. The old Python/Git runtime closures measured
+about 2.29/2.46 GiB respectively and overlap heavily; do not add them together.
+
+On the migration host, an initial Git dry-run required 204 builds and 290
+substituted paths, with 1.2 GiB of downloads and 5.2 GiB unpacked substitutes.
+These numbers depend on the existing store/cache and exclude newly built
+outputs and build scratch. The source LLVM/Rust builds previously took roughly
+3.7 hours together. Plan for several additional GiB of outputs and potentially
+tens of GiB of temporary source/build trees; that is an estimate, not a measured
+new-build peak. No compiler, Rust, Git or consumer environment was built in this
+root publication pass. No installed tools or old consumer roots were retired.
+
+Every adopting consumer must use the same exact root revision and compare
+derivations before realization. Preserve old working environments until its
+own tests succeed. Remove duplicated consumer recipes with that verified
+migration, not before. The root's evaluation checks and unchanged-launcher
+tests do not replace consumer compiler, test, lint, distribution or fuzz gates.
+Fresh-source evaluation is covered; native runtime verification of the
+refreshed graph and native Linux execution remain separate work.
