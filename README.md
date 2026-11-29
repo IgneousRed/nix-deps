@@ -4,13 +4,13 @@ Two vendored files give a project a single entry point: `./scripts/dev` for its 
 
 ## Develop and test
 
-On Apple Silicon macOS with Nix installed, run:
+Use Python 3.9 or newer and Git from your own environment. From this repository, run:
 
 ```sh
-./scripts/dev python3 -B -m unittest discover -s tests
+python3 -B -m unittest discover -s tests
 ```
 
-The development shell reuses the pinned Python and Git used by the consumer projects. Native Linux verification is TODO. The runtime sources and common launcher fixtures were extracted from Odin UI under its existing license.
+The tests use a fixture in place of Nix and local Git repositories; they do not need a Nix installation or a network download. This repository supplies the launcher, not a development flake. Run `./scripts/dev` in a consumer checkout to activate the dependencies selected by **that consumer's** flake and lock. Native Linux verification is TODO. The runtime sources and common launcher fixtures were extracted from Odin UI under its existing license.
 
 ## Maintain a consumer
 
