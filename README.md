@@ -1,4 +1,6 @@
-# nix-project-dev
+# nix-deps
+
+This repository maintains the `nix-project-dev` launcher. Consumer locks keep that source name; they do not depend on the repository's folder name.
 
 Two vendored files give a project a single entry point: `./scripts/dev` for its shell, `./scripts/dev COMMAND` for a command, and `./scripts/dev --profile NAME` for optional tools. The launcher filters evaluation inputs, holds a Nix root while the command runs, and releases disposable staging afterward. Ambiguous orphan stages are preserved rather than deleting a possibly live root. Each consumer owns its flake, profiles, source allowlist and any language setup. Consumers do not need this repository, Git, a system Python or a separate launcher installation to activate.
 
