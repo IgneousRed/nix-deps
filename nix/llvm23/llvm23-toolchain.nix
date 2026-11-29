@@ -93,7 +93,7 @@ let
         export NIX_LDFLAGS="''${NIX_LDFLAGS:-} --threads=''${NIX_BUILD_CORES}"
       '';
     });
-  git = import ./git-package.nix { inherit pkgs python; };
+  git = pkgs.git;
   nodejs = pkgs.nodejs_26.override {
     nodejs-slim = pkgs.nodejs-slim_26.override {
       python3 = python;

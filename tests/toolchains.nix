@@ -14,7 +14,8 @@ let
         inherit (toolchain) odin python git nodejs raylib raylibStatic;
         inherit (toolchain.llvmPackages) clang llvm lld stdenv;
       };
-    in assert builtins.all
+    in assert toolchain.git.drvPath == flake.lib.pkgs.${system}.git.drvPath;
+    assert builtins.all
       (name: packages.${name}.drvPath == (factory.${name} or factory.llvmPackages.${name}).drvPath)
       (builtins.attrNames packages);
     builtins.mapAttrs (_: identity) packages;

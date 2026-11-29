@@ -14,34 +14,27 @@ The result exports:
 2. `llvmPackages.{clang,llvm,bintools,lld,stdenv}`: wrapped Clang, LLVM tools, Darwin binutils aliases, LLD and the compiler environment. `llvm.dev` supplies `llvm-config` and headers; `llvm.lib` supplies the LLVM shared library.
 3. `raylib`, `raylibStatic`: unchanged 6.2 ABI/configurations, rebuilt using the selected compiler and SDK. Native Odin binding slots use these outputs; the existing source binding branches remain intact.
 4. `python`: Python 3.15.2 rebuilt with this compiler environment using full LTO, retaining native extension build support.
-5. `git`: Git 2.56.1 using the selected Python and Perl 5.44.0 module scope. It preserves the catalog feature flags, output set, build environment and check policy.
+5. `git`: the unmodified, binary-cached catalog `pkgs.git` 2.56.1, retaining its full feature flags, outputs and helper runtimes. It does not build the optional custom Rust/LLVM scope.
 6. `nodejs`: optional Node 26.13.1 with the common updated native libraries. This is an explicit binding; importing the unit does not change a consumer’s outer `pkgs.nodejs_26`.
 7. `dependencies`: the common library/source scope, including the selected Perl package set.
 8. `sdk`, `native`, `rawBintools`: explicit lower-level components for consumers that need them.
 
 For a merged environment, select `odin`, `llvmPackages.clang`, `llvmPackages.llvm` and `python`. Omit redundant `bintools` from `buildEnv.paths`; use it on a tool wrapper's PATH when needed. LLVM's tool view excludes raw Clang driver aliases so the wrapped compiler wins. Shared file normalization makes identical consumer copies use identical derivations.
 
-Select `git` rather than the catalog's `pkgs.git` when the environment needs Git.
-The catalog Git package retains its original Python/compiler closure. The
-standalone `git-package.nix` interface accepts `{ pkgs, python }`, so a
-consumer can use the same package without changing its existing source pins.
-It uses the upstream interpreter override and retains the catalog's build-time
-compiler. The resulting runtime closure shares the rebuilt Python/compiler
-outputs. Check the actual recursive closure before claiming removal of older
-Python or LLVM backends; preserve the Perl support-file exception documented
-below. Identical consumers reuse the same
-immutable Git output; rebuilding solely to change its build-time compiler does
-not remove that independent Perl exception.
+`git` is exactly `pkgs.git` from the same pinned catalog on both platforms.
+The former custom `git-package.nix` wrapper is retired. Git no longer selects
+the rebuilt Python/Perl/Rust scope or its source LLVM provider. Its own helpers
+retain catalog Python 3.14.10, Perl 5.42.3 and library outputs, rather than the
+shared Python 3.15.2 and Perl 5.44.0 scope. This approved runtime duplication
+avoids a second source-built LLVM/Rust/Cargo cohort without removing Git
+features. The compiler, SDK, Python and other native recipes are unchanged.
 
-`python3 -I nix/llvm23/verify-git.py --git OUTPUT --reference CATALOG_OUTPUT --python PYTHON_OUTPUT
---version 2.56.1 --perl-version 5.44.0 --https` checks native version/features, installed command/file parity, local
-repositories and archives, shallow-fetch bootstrap, worktrees, SHA256 objects, HTTP/HTTPS transport and
-Python/Perl/keychain-helper startup and a real Gitweb CGI project listing. It uses isolated temporary repositories and
-configuration; it does not exercise a Perforce server, send mail or read/write
-keychain credentials. Across an explicit Perl upgrade, only the validated
-`site_perl` ABI directory component is normalized for file-set comparison;
-every installed filename is still checked. The selected email helper's exact
-Perl/module paths also load Git, IO::Socket::SSL and Net::SSLeay together.
+`verify-git.py` remains an optional feature-comparison utility for explicit
+runtime/provider work. Supply the selected Git's actual Python and Perl
+identities, not the shared toolchain's interpreter identities. Its historical
+custom-Git proof is not a runtime proof for a different package. The default
+selection is checked directly against the catalog derivation in
+`tests/toolchains.nix`.
 
 ### Shared dependency selection
 
@@ -50,8 +43,9 @@ Perl/module paths also load Git, IO::Socket::SSL and Net::SSLeay together.
 hashes are public source definitions, not a second resolver. Recipes retain
 catalog build features, outputs and check policies, with only the compatibility
 adaptations needed by the selected releases. Copy the whole unit, including
-these files, compatibility patches and `upstream/` manifest;
-`git-package.nix` imports that scope.
+these files, compatibility patches and `upstream/` manifest. The lower-level
+`dependencies` scope remains available on explicit demand; selecting `git` does
+not select that scope.
 
 The common selection updates Zstd, Zlib, SQLite, Expat, Readline, Git, Perl and
 its modules, sigtool, Libplist, Libedit, GLFW, Kerberos, the Unicode/HTTP libraries,
@@ -83,7 +77,8 @@ That shared provider selects LLVM and TableGen 23.1.6, public Python 3.15 for
 both packaging and lit's psutil environment, and the common CMake/library scope.
 The existing independent catalog compiler still bootstraps those source builds.
 Reuse matching realized outputs or trusted substitutes before building. This
-source provider is a transitive Git build input, not an Odin runtime compiler.
+source provider is optional lower-level tooling, not a default Git build input
+or an Odin runtime compiler.
 An official prebuilt Rust toolchain has a different component/target contract;
 changing to it requires compatibility assessment, not an automatic provider
 swap. Internal backend patch metadata alone does not justify another compiler
@@ -100,9 +95,9 @@ real shared libperl built by the test tree rather than a nonexistent on-disk
 libc (modern macOS supplies libc through the dyld cache). The result-count
 assertion and all existing XS load/unload checks are retained.
 
-CGI 5's new runtime prerequisite, URI, is propagated through the common Perl
-scope so Gitweb retains a complete module path rather than relying on a user's
-Perl environment.
+CGI 5's new runtime prerequisite, URI, is propagated through the optional common
+Perl scope. Default Gitweb instead uses the catalog's unchanged Perl/module
+selection; the retired custom Gitweb path patch is not applied to it.
 
 Libgit2 1.9.7's Darwin empty-parent cleanup normalizes the trailing separator
 supplied by its path walker before calling `rmdir`. Otherwise a case-insensitive

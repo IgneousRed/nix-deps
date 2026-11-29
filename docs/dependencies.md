@@ -9,7 +9,7 @@ contains the unmodified package sets. `lib.toolchain` selects the reviewed
 platform recipes. `lib.mkToolchain { system = ...; }` selects the same recipes
 and package sets, not a configurable second provider.
 
-The initial `0.1.0` release uses these selections:
+The `0.1.1` release uses these selections (all source pins unchanged from `0.1.0`):
 
 | Component | Exact selection |
 | --- | --- |
@@ -21,9 +21,9 @@ The initial `0.1.0` release uses these selections:
 | Linux LLVM/Clang/LLD | `22.1.8`, from the locked catalog |
 | Python | `3.15.2`; Darwin full-LTO native compiler recipe, Linux catalog recipe |
 | Raylib | `6.2`, native static and dynamic bindings preserved |
-| Git | `2.56.1` |
+| Git | Unmodified binary-cached catalog `pkgs.git` `2.56.1` on both platforms |
 | Node | `26.13.1` stable LTS, optional |
-| Darwin Git build Rust/Cargo | `1.100.1`; unchanged upstream family and exact source/bootstrap hashes under `nix/llvm23/upstream/` |
+| Optional lower-level Rust/Cargo | `1.100.1`; unchanged upstream family and exact source/bootstrap hashes under `nix/llvm23/upstream/` |
 | Public suffix data | `a41d76414645d0089818616ea680f45238f35c83` (2026-11-29) |
 
 The native source overrides and their hashes live in
@@ -105,14 +105,38 @@ store object. The previous native output's NAR size was 1,871,510,264 bytes
 not counted as reused bytes. The old Python/Git runtime closures measured
 about 2.29/2.46 GiB respectively and overlap heavily; do not add them together.
 
-On the migration host, an initial Git dry-run required 204 builds and 290
-substituted paths, with 1.2 GiB of downloads and 5.2 GiB unpacked substitutes.
-These numbers depend on the existing store/cache and exclude newly built
-outputs and build scratch. The source LLVM/Rust builds previously took roughly
-3.7 hours together. Plan for several additional GiB of outputs and potentially
-tens of GiB of temporary source/build trees; that is an estimate, not a measured
-new-build peak. No compiler, Rust, Git or consumer environment was built in this
-root publication pass. No installed tools or old consumer roots were retired.
+### Binary-cached Git in 0.1.1
+
+`toolchain.git` is now the unmodified catalog `pkgs.git` on both platforms.
+The custom `git-package.nix` wrapper was removed. It had selected the rebuilt
+Python/Perl/Curl/Rust stack and an independent source LLVM provider merely to
+build Git. The remaining lower-level recipes stay unchanged and lazy for
+explicit consumers; default Git no longer requests them.
+
+This is the same Git 2.56.1 CLI with the catalog's full feature and output set.
+Its helper runtimes include catalog Python 3.14.10 and Perl 5.42.3, plus its
+catalog Curl/library outputs. Those store objects are distinct from the shared
+Python 3.15.2/Perl 5.44.0 scope. This runtime duplication is an explicit approved
+exception, not a claim of complete interpreter/library deduplication. No Git
+features were removed and no compiler/ABI boundary changed.
+
+At the downstream decision point, the binary-cached selection required zero
+builds, 39.9 MiB of downloads and 185 MiB unpacked. The custom selection needed
+173 builds and 882 MiB of downloads/3.5 GiB unpacked substitutes, before new
+outputs and source/build scratch. These are incremental host/cache-dependent
+figures, not total closure sizes or measured reclaimed disk space. Earlier
+cold-host counts were larger; no source LLVM/Rust build is needed just to
+select the catalog Git now. No old consumer roots or installed packages were
+removed by this change.
+
+The Nixpkgs URL and lock remain byte-identical to 0.1.0. All non-Git toolchain
+recipes are unchanged. Exact derivation/output comparison against 0.1.0 covers
+Odin, Python, native LLVM, every `llvmPackages` member, the LLVM development and
+library outputs, SDK, raw binutils, Raylib and Node. Both-platform evaluation
+also checks that `toolchain.git` equals the catalog Git derivation. The warm
+native output remains `pzwknhhncjrcq086bjiipzsp60z7hgsm-llvm-native-23.1.6`.
+Changing the root revision alone therefore does not rebuild those components;
+a consumer's own changed environment/package derivation is a separate matter.
 
 Every adopting consumer must use the same exact root revision and compare
 derivations before realization. Preserve old working environments until its
