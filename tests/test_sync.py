@@ -83,6 +83,19 @@ class SyncTests(unittest.TestCase):
         self.assertNotEqual(self.update(self.first, self.output).returncode, 0)
         self.assertFalse(self.output.exists())
 
+    def test_adopt_legacy_python_helper_mode_only_in_draft(self):
+        helper = self.consumer / 'scripts/environment-exec.py'
+        helper.chmod(0o644)
+        self.commit(self.consumer)
+        r = self.update(self.first, self.output)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        copied = self.output / 'scripts/environment-exec.py'
+        self.assertEqual(copied.read_bytes(), helper.read_bytes())
+        self.assertFalse(os.access(helper, os.X_OK))
+        self.assertTrue(os.access(copied, os.X_OK))
+        copied.chmod(0o644)
+        self.assertNotEqual(self.cli('check', self.output).returncode, 0)
+
     def test_lock_tampering_and_existing_destination(self):
         self.assertEqual(self.update(self.first, self.output).returncode, 0)
         self.assertNotEqual(self.update(self.first, self.output).returncode, 0)

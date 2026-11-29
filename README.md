@@ -23,7 +23,7 @@ revision=$(git rev-parse HEAD)
 git -C ../consumer-launcher-update status --short
 ```
 
-The new detached worktree starts at the consumer's committed HEAD. Local edits to either launcher file or its lock stop the update. Unrelated uncommitted work stays in the original checkout. On first adoption, both files must already match the selected revision. Later updates verify the previous lock and contents before preparing replacements. No update is downloaded or committed automatically. Review the diff, run the consumer's checks, and commit/integrate through its normal workflow. Remove the review worktree after integration.
+The new detached worktree starts at the consumer's committed HEAD. Local edits to either launcher file or its lock stop the update. Unrelated uncommitted work stays in the original checkout. On first adoption, both files must already match the selected revision byte-for-byte. A legacy nonexecutable Python helper is made executable in the draft; the launcher itself must already be executable. After adoption both executable modes are checked. Later updates verify the previous lock and contents before preparing replacements. No update is downloaded or committed automatically. Review the diff, run the consumer's checks, and commit/integrate through its normal workflow. Remove the review worktree after integration.
 
 The tracked lock is `nix-project-dev.lock.json`: logical source name, version, full revision and SHA-256 for each executable. It contains no filesystem paths to the maintainer's checkout. `scripts/sync check PROJECT` compares it and both executables with the **committed** source, offline. Activation never reads the lock. Consumer tests can independently check the vendored bytes against the lock without the owner repository.
 

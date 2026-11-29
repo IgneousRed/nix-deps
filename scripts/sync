@@ -41,7 +41,7 @@ def release(revision):
     return lock, contents
 
 
-def check_files(project, contents):
+def check_files(project, contents, *, first_adoption=False):
     scripts = project / 'scripts'
     if scripts.is_symlink() or not scripts.is_dir():
         raise ValueError('scripts must be a real directory')
@@ -49,6 +49,10 @@ def check_files(project, contents):
         path = project / name
         if path.is_symlink() or not path.is_file() or path.read_bytes() != expected:
             raise ValueError(f'{name} differs from the pinned source; not overwriting it')
+        # A legacy checkout may invoke this helper only via the pinned Python.
+        # Normalize that one mode in the draft; a nonexecutable launcher is drift.
+        if first_adoption and name == 'scripts/environment-exec.py':
+            continue
         if not path.stat().st_mode & 0o100:
             raise ValueError(f'{name} lost its executable mode')
 
@@ -72,7 +76,7 @@ def check_base(project, contents):
         check(project)
     else:
         # First adoption records existing copies, never overwrites unknown code.
-        check_files(project, contents)
+        check_files(project, contents, first_adoption=True)
 
 
 def update(project, revision, output):
@@ -99,6 +103,8 @@ def update(project, revision, output):
                 path = draft / name
                 if path.read_bytes() != data:
                     path.write_bytes(data)
+                if not path.stat().st_mode & 0o100:
+                    path.chmod(path.stat().st_mode | 0o111)
             (draft / LOCK).write_text(json.dumps(lock, indent=2) + '\n')
             check(draft)
             # Serialize concurrent publishers; never move into an existing directory.
