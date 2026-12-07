@@ -96,8 +96,10 @@ def update(project, revision, output):
 
     with tempfile.TemporaryDirectory(prefix='.nix-project-dev-', dir=output.parent) as tmp:
         draft = Path(tmp) / 'checkout'
-        git(project, 'worktree', 'add', '--quiet', '--detach', str(draft), head)
         try:
+            # A failing post-checkout hook can leave a registered worktree even
+            # though `worktree add` reports failure; include it in cleanup.
+            git(project, 'worktree', 'add', '--quiet', '--detach', str(draft), head)
             check_base(draft, contents)
             for name, data in contents.items():
                 path = draft / name

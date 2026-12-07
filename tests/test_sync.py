@@ -105,6 +105,18 @@ class SyncTests(unittest.TestCase):
         lock.write_text(json.dumps(data))
         self.assertNotEqual(self.cli('check', self.output).returncode, 0)
 
+    def test_failed_checkout_hook_cleans_up_worktree_registration(self):
+        before = self.git(self.consumer, 'worktree', 'list', '--porcelain')
+        hook = self.consumer / '.git/hooks/post-checkout'
+        hook.write_text('#!/bin/sh\nexit 1\n')
+        hook.chmod(0o755)
+        r = self.update(self.first, self.output)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertFalse(self.output.exists())
+        self.assertEqual(self.git(self.consumer, 'status', '--porcelain'), '')
+        self.assertEqual(self.git(self.consumer, 'worktree', 'list', '--porcelain'), before)
+        self.assertEqual(list(self.base.glob('.nix-project-dev-*')), [])
+
     def test_interrupt_before_publication(self):
         # Block only our fixture's post-checkout hook so the interruption is deterministic.
         import signal

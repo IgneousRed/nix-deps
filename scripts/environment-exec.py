@@ -58,9 +58,12 @@ def main():
         command = [exported.get('SHELL') or '/bin/sh']
     os.chdir(root)
     # POSIX background startup ignores SIGINT/SIGQUIT; restore normal command
-    # handling so the launcher's forwarding reaches the final process.
-    for name in ('SIGINT', 'SIGQUIT', 'SIGHUP', 'SIGTERM'):
-        signal.signal(getattr(signal, name), signal.SIG_DFL)
+    # handling so the launcher's forwarding reaches the final process. Python
+    # also ignores pipe/file-size signals; do not leak that into native tools.
+    for name in ('SIGINT', 'SIGQUIT', 'SIGHUP', 'SIGTERM', 'SIGPIPE', 'SIGXFZ', 'SIGXFSZ'):
+        number = getattr(signal, name, None)
+        if number is not None:
+            signal.signal(number, signal.SIG_DFL)
     os.execvpe(command[0], command, exported)
 
 

@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import selectors
 import shlex
+import signal
 import subprocess
 import sys
 import tempfile
@@ -418,6 +419,19 @@ exec ''' + shlex.quote(sys.executable) + ''' "$@"
     def test_command_exit_status_is_preserved(self):
         result = self.launch('python3', '-I', '-c', 'raise SystemExit(23)')
         self.assertEqual(result.returncode, 23, result.stderr)
+
+    def test_native_commands_restore_python_ignored_signals(self):
+        for name in ('SIGPIPE', 'SIGXFZ', 'SIGXFSZ'):
+            number = getattr(signal, name, None)
+            if number is None:
+                continue
+            with self.subTest(signal=name):
+                # A shell inherits ignored signals across exec. Exit 42 exposes
+                # a leaked ignore without requiring a compiled fixture.
+                result = self.launch('/bin/sh', '-c',
+                                     'kill -' + str(number) + ' "$$"; exit 42')
+                self.assertEqual(result.returncode, 128 + number, result.stderr)
+                self.assertEqual(list((self.project / '.work/nix').glob('stage.*')), [])
 
     def test_concurrent_commands_keep_independent_roots_until_each_command_exits(self):
         second = self.directory / 'second immutable environment'

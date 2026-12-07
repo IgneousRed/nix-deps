@@ -32,7 +32,9 @@ def main():
         configuration = root / "config"
         configuration.mkdir()
         environment = {key: value for key, value in os.environ.items()
-                       if not key.startswith("GIT_") and key not in ("PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV")}
+                       if not key.startswith("GIT_") and key not in (
+                           "PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV",
+                           "PERL5LIB", "PERLLIB", "PERL5OPT")}
         environment.update({
             "XDG_CONFIG_HOME": str(configuration),
             "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
