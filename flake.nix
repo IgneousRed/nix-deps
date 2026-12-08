@@ -21,7 +21,21 @@
           nodejs = pkgs.nodejs_26;
         };
     in {
-      # No packages, shells or checks instantiate a compiler on the root flake.
+      packages = builtins.listToAttrs (map (system: {
+        name = system;
+        value = let
+          pkgs = packageSets.${system};
+          toolchain = mkToolchain { inherit system; };
+          command = name: script: pkgs.writeShellScriptBin name ''
+            export PATH=${toolchain.git}/bin:$PATH
+            exec ${toolchain.python}/bin/python3 -I ${script} "$@"
+          '';
+        in {
+          check-publication = command "check-publication" ./tool/check-publication;
+          check-deps = command "check-deps" ./tool/check-deps;
+        };
+      }) systems);
+      # Maintenance packages are lazy; root inspection realizes no tools.
       # Consumers select components explicitly and share this exact package set.
       lib = {
         inherit systems mkToolchain;

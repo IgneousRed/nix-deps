@@ -2,17 +2,17 @@
 
 This repository maintains a pinned shared Nix toolchain and the `nix-project-dev` launcher. Consumer launcher locks keep that source name; they do not depend on the repository's folder name.
 
-Two vendored files give a project a single entry point: `./scripts/dev` for its shell, `./scripts/dev COMMAND` for a command, and `./scripts/dev --profile NAME` for optional tools. The launcher filters evaluation inputs, holds a Nix root while the command runs, and releases disposable staging afterward. Ambiguous orphan stages are preserved rather than deleting a possibly live root. Each consumer owns its flake, profiles, source allowlist and any language setup. Consumers do not need this repository, Git, a system Python or a separate launcher installation to activate.
+Two first-party bootstrap files give a project a single entry point: `./tool/dev` for its shell, `./tool/dev COMMAND` for a command, and `./tool/dev --profile NAME` for optional tools. The launcher filters evaluation inputs, holds a Nix root while the command runs, and releases disposable staging afterward. Ambiguous orphan stages are preserved rather than deleting a possibly live root. Each consumer owns its flake, profiles, source allowlist and any language setup. Consumers do not need this repository, Git, a system Python or a separate launcher installation to activate.
 
 ## Develop and test
 
 Use Python 3.9 or newer and Git from your own environment. From this repository, run:
 
 ```sh
-python3 -B -m unittest discover -s tests
+python3 -B -m unittest discover -s test
 ```
 
-The tests use a fixture in place of Nix and local Git repositories; they do not need a Nix installation or a network download. The root flake exposes only lazy library attributes, not a development environment. Run `./scripts/dev` in a consumer checkout to activate the dependencies selected by **that consumer's** flake and lock. Native Linux verification is TODO. The runtime sources and common launcher fixtures were extracted from Odin UI under its existing license.
+The tests use a fixture in place of Nix and local Git repositories; they do not need a Nix installation or a network download. The root flake exposes lazy library attributes and optional maintenance packages, not a development environment. Run `./tool/dev` in a consumer checkout to activate the dependencies selected by **that consumer's** flake and lock. Native Linux verification is TODO. The runtime sources and common launcher fixtures were extracted from Odin UI under its existing license.
 
 ## Import the shared toolchain
 
@@ -35,7 +35,7 @@ outputs = { nix-deps, nixpkgs, ... }:
 
 `lib.nixpkgs` also exposes the pinned input; `lib.systems` lists the two supported evaluation targets. Select tools from `toolchain`, not copied recipes or independently overridden package sets, to reuse exact derivations. Darwin exports `odin`, `llvmPackages`, `raylib`, `raylibStatic`, `python`, `git`, `nodejs`, `dependencies`, `native`, `rawBintools`, and `sdk`. Linux exports the first seven attributes and retains its LLVM 22 platform boundary. The Darwin native tools require Apple Silicon macOS 26 or later. This is an evaluation interface, not a claim of native Linux runtime verification.
 
-Inspecting the root flake or importing `lib` does not build or download compilers. Selecting a derivation's identity evaluates its recipe; building that component or a consumer environment realizes its dependency closure. Optional Git, Node, Rust and SDK components stay lazy. The standard-library Python tests and `scripts/sync` never invoke Nix or fetch anything. The vendored launcher remains unchanged and uses each consumer's reviewed lock and existing Nix cache.
+Inspecting the root flake or importing `lib` does not build or download compilers. Selecting a derivation's identity evaluates its recipe; building that component or a consumer environment realizes its dependency closure. Optional Git, Node, Rust, SDK and maintenance components stay lazy. The standard-library Python tests and `tool/sync` never invoke Nix or fetch anything. The bootstrap uses each consumer's reviewed lock and existing Nix cache.
 
 Git uses the unmodified binary-cached catalog package, retaining its own helper runtimes rather than selecting the optional source-built Rust/LLVM scope. The shared Odin, Python and native LLVM outputs remain unchanged from `v0.1.0`.
 
@@ -44,24 +44,67 @@ With Nix installed, verify the root shape and all declared component identities 
 ```sh
 nix --extra-experimental-features 'nix-command flakes' flake show --no-update-lock-file --all-systems
 nix --extra-experimental-features 'nix-command flakes' eval --impure --no-update-lock-file --json \
-  --expr 'import ./tests/toolchains.nix { flake = builtins.getFlake ("git+file://" + toString ./.); }'
+  --expr 'import ./test/toolchains.nix { flake = builtins.getFlake ("git+file://" + toString ./.); }'
 ```
 
-See [the native toolchain](nix/llvm23/README.md) for compatibility holds and [the dependency selection](docs/dependencies.md) for update checks, migration costs and verification limits. The shared recipes were extracted from Odin Lint; its old copies and working roots must remain until that consumer completes adoption and verification.
+See [the native toolchain](nix/llvm23/README.md) for compatibility holds and [the dependency selection](doc/dependencies.md) for update checks, migration costs and verification limits. The shared recipes were extracted from Odin Lint; its old copies and working roots must remain until that consumer completes adoption and verification.
 
 ## Maintain a consumer
 
-From this repository, use `scripts/sync` with Python 3.9+ and Git. The example uses the current source commit; an update may instead select any reviewed full commit ID present in this repository.
+From this repository, use `tool/sync` with Python 3.9+ and Git. The example uses the current source commit; an update may instead select any reviewed full commit ID present in this repository.
 
 ```sh
 revision=$(git rev-parse HEAD)
-./scripts/sync update ../consumer --revision "$revision" --output ../consumer-launcher-update
-./scripts/sync check ../consumer-launcher-update
+./tool/sync update ../consumer --revision "$revision" --output ../consumer-launcher-update
+./tool/sync check ../consumer-launcher-update
 git -C ../consumer-launcher-update status --short
 ```
 
-The new detached worktree starts at the consumer's committed HEAD. Local edits to either launcher file or its lock stop the update. Unrelated uncommitted work stays in the original checkout. On first adoption, both files must already match the selected revision byte-for-byte. A legacy nonexecutable Python helper is made executable in the draft; the launcher itself must already be executable. After adoption both executable modes are checked. Later updates verify the previous lock and contents before preparing replacements. No update is downloaded or committed automatically. Review the diff, run the consumer's checks, and commit/integrate through its normal workflow. Remove the review worktree after integration.
+The new detached worktree starts at the consumer's committed HEAD. Existing
+locks pointing at `scripts/` releases are authenticated offline, then the two
+files move to `tool/` in the draft and the lock keys change with them. Other
+consumer-owned `scripts/` files are not moved or removed automatically. Local edits to either launcher file or its lock stop the update. Unrelated uncommitted work stays in the original checkout. On first adoption, both files must already match the selected revision byte-for-byte. A legacy nonexecutable Python helper is made executable in the draft; the launcher itself must already be executable. After adoption both executable modes are checked. Later updates verify the previous lock and contents before preparing replacements. No update is downloaded or committed automatically. Review the diff, run the consumer's checks, and commit/integrate through its normal workflow. Remove the review worktree after integration.
 
-The tracked lock is `nix-project-dev.lock.json`: logical source name, version, full revision and SHA-256 for each executable. It contains no filesystem paths to the maintainer's checkout. `scripts/sync check PROJECT` compares it and both executables with the **committed** source, offline. Activation never reads the lock. Consumer tests can independently check the vendored bytes against the lock without the owner repository.
+The tracked lock is `nix-project-dev.lock.json`: logical source name, version, full revision and SHA-256 for each executable. It contains no filesystem paths to the maintainer's checkout. `tool/sync check PROJECT` compares it and both executables with the **committed** source, offline. Activation never reads the lock. Consumer tests can independently check the vendored bytes against the lock without the owner repository.
 
 Updates are assembled outside the active checkout. The requested output appears only after both files and the lock verify. If the updater is killed before handoff, the active checkout stays unchanged; an unfinished detached worktree in a temporary sibling may be removed with ordinary Git worktree cleanup after confirming it is unused. A maintainer needs the selected source commit in a local clone; sync never fetches it automatically. Flake pins and launcher-lock revisions are separate and may select the same release commit.
+
+## Shared maintenance and publication
+
+Add the shared commands to the consumer's existing environment `paths` (or
+`packages`) alongside its selected toolchain; keep the consumer's manifest,
+source allowlist and other environment behavior unchanged:
+
+```nix
+nix-deps.packages.${system}.check-deps
+nix-deps.packages.${system}.check-publication
+```
+
+Then run `./tool/dev check-deps` for read-only GitHub input update availability
+(or `./tool/dev check-deps --offline` for pin validation only), and
+`./tool/dev check-publication --staged` before publication. Neither changes
+locks or source files. Availability is not a recommendation to upgrade without
+compatibility review. An optional consumer-owned `tool/check-deps` entrypoint
+can simply execute `"$(dirname "$0")/dev" check-deps "$@"`.
+
+`check-publication [PROJECT]` inspects staged Git blobs by default; use
+`--revision HEAD` to inspect a committed release tree. It requires public
+`AGENTS.md`, `LICENSE`, root reserved ignore/export rules and inherited Git
+email; rejects private/local/scratch and legacy reserved paths, legacy root
+folders, gitlinks, escaping symlinks and common secret signatures. It reports
+paths/categories, not secret values. It is a guard against common mistakes, not
+proof that all sensitive content has been found. A non-Nix public repository
+may copy `tool/check-publication` unchanged and invoke it with Python 3.9+ and
+Git. Nix consumers do not copy it: they use the shared flake package on PATH.
+
+For a locked legacy consumer, run the `tool/sync update` command above from a
+clone containing both its old pinned source commit and this release. Review
+and integrate the draft, update any consumer-owned references from `scripts/`
+to `tool/`, and repin its flake to the same reviewed full revision. If there is
+no launcher lock yet, first adopt the old exact pair with its matching old
+release, commit that lock, then migrate. Sync never fetches source commits.
+
+First-party bootstrap copying is the narrow exception documented in
+`AGENTS.md`; third-party recipe sources are pinned Nix fetches. The independent
+private companion contains only private planning and is never required for a
+build. Public verification gaps live in [doc/verification.md](doc/verification.md).

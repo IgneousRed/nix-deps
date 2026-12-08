@@ -1,9 +1,12 @@
 { pkgs, llvmPackages, cmake, zlib, sqlite, curl, libgit2 }:
 let
   inherit (pkgs) lib;
-  provider = builtins.readFile ./upstream/rust-1_100.nix;
+  provider = builtins.readFile (builtins.fetchurl {
+    url = "https://raw.githubusercontent.com/NixOS/nixpkgs/920ce8a5d3f6270a3aa75a88f17c2d6eb14c714c/pkgs/development/compilers/rust/1_100.nix";
+    sha256 = "70c8a575fa4bd7f7f11db229c04d7f0651aa936d9be21be8a4b0a8a6f5eecee4";
+  });
   anchor = "import ./default.nix";
-  # Keep the upstream family unchanged on disk; use the existing locked API.
+  # Fetch the unchanged upstream family by exact hash; use the existing locked API.
   family = builtins.toFile "rust-1_100.nix" (
     assert lib.assertMsg (builtins.length (lib.splitString anchor provider) == 2)
       "Review the Rust family provider import";

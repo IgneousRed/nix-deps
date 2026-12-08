@@ -1,3 +1,5 @@
+.private/
+.local/
 .work/
 __pycache__/
-AGENTS.md
+.DS_Store

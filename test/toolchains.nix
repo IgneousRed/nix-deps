@@ -25,7 +25,7 @@ let
   };
   native = flake.lib.toolchain.aarch64-darwin;
 in
-assert builtins.attrNames lazy == [ "lib" ];
+assert builtins.attrNames lazy == [ "lib" "packages" ];
 assert builtins.attrNames lazy.lib.toolchain == [ "aarch64-darwin" "x86_64-linux" ];
 assert lazy.lib.systems == [ "aarch64-darwin" "x86_64-linux" ];
 assert !(builtins.tryEval (flake.lib.mkToolchain { system = "x86_64-darwin"; })).success;

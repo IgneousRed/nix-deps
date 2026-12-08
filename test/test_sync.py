@@ -25,10 +25,10 @@ class SyncTests(unittest.TestCase):
             self.git(repo, 'init', '-q', '-b', 'main')
             self.git(repo, 'config', 'user.name', 'Fixture')
             self.git(repo, 'config', 'user.email', 'fixture@example.invalid')
-            (repo / 'scripts').mkdir()
+            (repo / 'tool').mkdir()
             for name in ('dev', 'environment-exec.py'):
-                shutil.copy2(ROOT / 'scripts' / name, repo / 'scripts' / name)
-        shutil.copy2(ROOT / 'scripts/sync', self.owner / 'scripts/sync')
+                shutil.copy2(ROOT / 'tool' / name, repo / 'tool' / name)
+        shutil.copy2(ROOT / 'tool/sync', self.owner / 'tool/sync')
         (self.owner / 'VERSION').write_text('0.1.0\n')
         self.first = self.commit(self.owner)
         self.commit(self.consumer)
@@ -42,7 +42,7 @@ class SyncTests(unittest.TestCase):
         return self.git(repo, 'rev-parse', 'HEAD')
 
     def cli(self, *args):
-        return subprocess.run([self.owner / 'scripts/sync', *args], env=self.env,
+        return subprocess.run([self.owner / 'tool/sync', *args], env=self.env,
                               text=True, capture_output=True, timeout=20)
 
     def update(self, revision, dest):
@@ -57,10 +57,10 @@ class SyncTests(unittest.TestCase):
         self.git(self.output, 'commit', '-qm', 'adopt')
         self.git(self.consumer, 'merge', '--ff-only', self.git(self.output, 'rev-parse', 'HEAD'))
         for name in ('dev', 'environment-exec.py'):
-            with (self.owner / 'scripts' / name).open('a') as f:
+            with (self.owner / 'tool' / name).open('a') as f:
                 f.write('# reviewed update\n')
         new = self.commit(self.owner)
-        (self.owner / 'scripts/dev').write_text('uncommitted source must never be used')
+        (self.owner / 'tool/dev').write_text('uncommitted source must never be used')
         next_output = self.base / 'upgrade'
         r = self.update(new, next_output)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -68,28 +68,48 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(self.cli('check', self.consumer).returncode, 0)
         lock = json.loads((next_output / 'nix-project-dev.lock.json').read_text())
         self.assertEqual(lock['revision'], new)
-        self.assertNotEqual((next_output / 'scripts/dev').read_bytes(),
-                            (self.consumer / 'scripts/dev').read_bytes())
+        self.assertNotEqual((next_output / 'tool/dev').read_bytes(),
+                            (self.consumer / 'tool/dev').read_bytes())
+
+    def test_migrate_authenticated_legacy_pair(self):
+        # A source release before the folder migration has scripts/ paths.
+        self.git(self.owner, 'mv', 'tool', 'scripts')
+        old = self.commit(self.owner)
+        self.git(self.consumer, 'mv', 'tool', 'scripts')
+        self.commit(self.consumer)
+        self.git(self.owner, 'mv', 'scripts', 'tool')
+        current = self.commit(self.owner)
+        # First record the old pair with the new sync CLI's legacy support.
+        self.assertEqual(self.update(old, self.output).returncode, 0)
+        self.commit(self.output)
+        self.git(self.consumer, 'merge', '--ff-only', self.git(self.output, 'rev-parse', 'HEAD'))
+        upgraded = self.base / 'migrated'
+        result = self.update(current, upgraded)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.cli('check', upgraded).returncode, 0)
+        self.assertFalse((upgraded / 'scripts/dev').exists())
+        self.assertTrue((upgraded / 'tool/dev').is_file())
+        self.assertTrue((self.consumer / 'scripts/dev').is_file())
 
     def test_refuse_dirty_unrecognized_or_nonexecutable_files(self):
-        path = self.consumer / 'scripts/dev'
+        path = self.consumer / 'tool/dev'
         path.write_text('my edit')
         self.assertNotEqual(self.update(self.first, self.output).returncode, 0)
         self.commit(self.consumer)
         self.assertNotEqual(self.update(self.first, self.output).returncode, 0)
-        shutil.copy2(self.owner / 'scripts/dev', path)
+        shutil.copy2(self.owner / 'tool/dev', path)
         path.chmod(0o644)
         self.commit(self.consumer)
         self.assertNotEqual(self.update(self.first, self.output).returncode, 0)
         self.assertFalse(self.output.exists())
 
     def test_adopt_legacy_python_helper_mode_only_in_draft(self):
-        helper = self.consumer / 'scripts/environment-exec.py'
+        helper = self.consumer / 'tool/environment-exec.py'
         helper.chmod(0o644)
         self.commit(self.consumer)
         r = self.update(self.first, self.output)
         self.assertEqual(r.returncode, 0, r.stderr)
-        copied = self.output / 'scripts/environment-exec.py'
+        copied = self.output / 'tool/environment-exec.py'
         self.assertEqual(copied.read_bytes(), helper.read_bytes())
         self.assertFalse(os.access(helper, os.X_OK))
         self.assertTrue(os.access(copied, os.X_OK))
@@ -125,7 +145,7 @@ class SyncTests(unittest.TestCase):
         hook = self.consumer / '.git/hooks/post-checkout'
         hook.write_text('#!/bin/sh\n: > "$FIXTURE_READY"\nexec sleep 30\n')
         hook.chmod(0o755)
-        proc = subprocess.Popen([self.owner / 'scripts/sync', 'update', self.consumer,
+        proc = subprocess.Popen([self.owner / 'tool/sync', 'update', self.consumer,
                                  '--revision', self.first, '--output', self.output],
                                 env=self.env | {'FIXTURE_READY': str(ready)}, start_new_session=True)
         try:

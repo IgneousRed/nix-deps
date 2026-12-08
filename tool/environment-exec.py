@@ -50,7 +50,7 @@ def main():
         if (not config.is_absolute() or not config.is_relative_to(NIX_STORE)
                 or not config.is_file() or not config.resolve(strict=True).is_relative_to(NIX_STORE)):
             raise ValueError('Python development config must be an absolute Nix-store file')
-        runner = root / 'scripts/python-dev.py'
+        runner = root / 'tool/python-dev.py'
         if runner.is_symlink() or not runner.is_file() or not runner.resolve(strict=True).is_relative_to(root):
             raise ValueError('Python development runner must be a regular file inside the project')
         command = [str(environment / 'bin/python3'), '-I', str(runner), *(command or ['--enter'])]

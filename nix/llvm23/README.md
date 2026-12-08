@@ -34,7 +34,7 @@ runtime/provider work. Supply the selected Git's actual Python and Perl
 identities, not the shared toolchain's interpreter identities. Its historical
 custom-Git proof is not a runtime proof for a different package. The default
 selection is checked directly against the catalog derivation in
-`tests/toolchains.nix`.
+`test/toolchains.nix`.
 
 ### Shared dependency selection
 

@@ -14,7 +14,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-SCRIPTS = Path(__file__).resolve().parents[1] / 'scripts'
+SCRIPTS = Path(__file__).resolve().parents[1] / 'tool'
 
 
 class LauncherTests(unittest.TestCase):
@@ -23,10 +23,10 @@ class LauncherTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.directory = Path(self.temporary.name).resolve()
         self.project = self.directory / 'source archive # with spaces'
-        (self.project / 'scripts').mkdir(parents=True)
+        (self.project / 'tool').mkdir(parents=True)
         (self.project / 'nix').mkdir()
         for name in ('dev', 'environment-exec.py'):
-            shutil.copy2(SCRIPTS / name, self.project / 'scripts' / name)
+            shutil.copy2(SCRIPTS / name, self.project / 'tool' / name)
         (self.project / 'flake.nix').write_text('{ /* fixture only */ }\n')
         (self.project / 'flake.lock').write_text('{"fixture":1}\n')
         (self.project / 'metadata with spaces').mkdir()
@@ -140,7 +140,7 @@ ln -sfn "$5" "$2"
         (self.environment / 'share/project-environment.json').write_text(json.dumps(self.manifest))
 
     def launch(self, *arguments, extra=None):
-        command = [str(self.project / 'scripts/dev'), *arguments]
+        command = [str(self.project / 'tool/dev'), *arguments]
         return subprocess.run(command, cwd=self.directory, env=self.exported | (extra or {}),
                               text=True, capture_output=True, timeout=10)
 
@@ -166,7 +166,7 @@ ln -sfn "$5" "$2"
 
     def test_default_shell_keeps_stdin(self):
         result = subprocess.run(
-            [str(self.project / 'scripts/dev')], cwd=self.directory,
+            [str(self.project / 'tool/dev')], cwd=self.directory,
             env=self.exported | {'SHELL': '/bin/sh'}, text=True,
             input='printf "%s" "$PROJECT_NIX_ENVIRONMENT"\n',
             capture_output=True, timeout=10)
@@ -229,7 +229,7 @@ ln -sfn "$5" "$2"
         self.assertFalse((self.snapshot / '.work').exists())
         self.assertFalse((self.snapshot / '.venv').exists())
         self.assertFalse((self.snapshot / 'results').exists())
-        self.assertFalse((self.snapshot / 'scripts/dev').exists())
+        self.assertFalse((self.snapshot / 'tool/dev').exists())
         self.assertEqual((self.snapshot / 'code/input.txt').read_text(), 'kept\n')
         self.assertEqual((self.snapshot / 'metadata with spaces/config.json').read_text(), '{"kept":true}\n')
         self.assertIn('--no-update-lock-file', self.arguments.read_text().splitlines())
@@ -349,7 +349,7 @@ exec ''' + shlex.quote(sys.executable) + ''' "$@"
     def test_source_traversal_symlinks_and_generated_trees_fail_before_nix(self):
         (self.project / 'outside-link').symlink_to(self.directory)
         for entry in ('../outside', '/absolute', '.', 'outside-link', '.work', 'results',
-                      '.private', '.local', '.vendor', 'AGENTS.md'):
+                      '.private', '.local', '.vendor', '.deps'):
             with self.subTest(entry=entry):
                 (self.project / 'nix/source-files').write_text(entry + '\n')
                 result = self.launch('unused-command')
@@ -358,7 +358,7 @@ exec ''' + shlex.quote(sys.executable) + ''' "$@"
                 self.assertEqual(list((self.project / '.work/nix').glob('stage.*')), [])
 
     def test_nested_private_inputs_fail_before_nix(self):
-        for name in ('.private', '.local', '.vendor', 'AGENTS.md'):
+        for name in ('.private', '.local', '.vendor', '.deps'):
             private = self.project / 'code' / name
             private.write_text('synthetic private input\n')
             result = self.launch('--eval', 'packages.fixture.version', '--raw')
@@ -388,7 +388,7 @@ exec ''' + shlex.quote(sys.executable) + ''' "$@"
         alias = self.directory / 'project alias with spaces'
         alias.symlink_to(self.project, target_is_directory=True)
         result = subprocess.run(
-            [str(alias / 'scripts/dev'), 'python3', '-I', '-c',
+            [str(alias / 'tool/dev'), 'python3', '-I', '-c',
              'import os; print(os.environ["PROJECT_ROOT"])'],
             cwd=self.directory, env=self.exported, text=True, capture_output=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -436,7 +436,7 @@ exec ''' + shlex.quote(sys.executable) + ''' "$@"
     def test_concurrent_commands_keep_independent_roots_until_each_command_exits(self):
         second = self.directory / 'second immutable environment'
         shutil.copytree(self.environment, second, symlinks=True)
-        command = [str(self.project / 'scripts/dev'), 'python3', '-I', '-c',
+        command = [str(self.project / 'tool/dev'), 'python3', '-I', '-c',
                    'import os,sys; print(os.environ["PROJECT_NIX_ENVIRONMENT"],flush=True); sys.stdin.read(1)']
 
         def start(environment, snapshot):
@@ -484,8 +484,8 @@ class PythonDispatchTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name).resolve()
         self.root = self.directory / 'source archive with spaces'
-        (self.root / 'scripts').mkdir(parents=True)
-        self.runner = self.root / 'scripts/python-dev.py'
+        (self.root / 'tool').mkdir(parents=True)
+        self.runner = self.root / 'tool/python-dev.py'
         self.runner.write_text('# inert runner; execution is intercepted\n')
         self.environment = self.directory / 'environment'
         (self.environment / 'share').mkdir(parents=True)
@@ -558,8 +558,8 @@ class PythonDispatchTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'regular file'):
             self.invoke({'PROJECT_PYTHON_DEVELOPMENT_CONFIG': str(self.config)})
         self.runner.unlink()
-        (self.root / 'scripts').rmdir()
-        (self.root / 'scripts').symlink_to(self.directory)
+        (self.root / 'tool').rmdir()
+        (self.root / 'tool').symlink_to(self.directory)
         (self.directory / 'python-dev.py').write_text('# inert\n')
         with self.assertRaisesRegex(ValueError, 'regular file'):
             self.invoke({'PROJECT_PYTHON_DEVELOPMENT_CONFIG': str(self.config)})

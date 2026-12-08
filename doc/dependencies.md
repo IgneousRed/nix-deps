@@ -23,14 +23,14 @@ The `0.1.1` release uses these selections (all source pins unchanged from `0.1.0
 | Raylib | `6.2`, native static and dynamic bindings preserved |
 | Git | Unmodified binary-cached catalog `pkgs.git` `2.56.1` on both platforms |
 | Node | `26.13.1` stable LTS, optional |
-| Optional lower-level Rust/Cargo | `1.100.1`; unchanged upstream family and exact source/bootstrap hashes under `nix/llvm23/upstream/` |
+| Optional lower-level Rust/Cargo | `1.100.1`; unchanged upstream family and exact source/bootstrap hashes in the pinned fetched upstream recipe |
 | Public suffix data | `a41d76414645d0089818616ea680f45238f35c83` (2026-11-29) |
 
 The native source overrides and their hashes live in
 `nix/llvm23/native-sources.nix`; CPAN runtime/build/test sources and licenses live
 in `nix/llvm23/perl-sources.nix`. The locked catalog owns all other transitive
 source pins and hashes. `nix/llvm23/SHA256SUMS` covers the portable recipe unit;
-the upstream manifest separately records vendored Nixpkgs provenance.
+the upstream manifest records the exact fetched Nixpkgs recipe provenance; third-party source copies are not tracked.
 
 ## Read-only update review
 
@@ -67,7 +67,7 @@ evaluation passed. These are source/evaluation proofs, not native build proofs.
 
 Repeat the read-only release review before changing pins or committing a
 dependency update. Compare upstream stable version names with the declared
-selection and evaluate `tests/toolchains.nix`; neither operation updates locks
+selection and evaluate `test/toolchains.nix`; neither operation updates locks
 or realizes tools. Review a Nixpkgs change as a recipe change, not merely a list
 of version strings. Do not infer compatibility from a newer release's existence.
 
@@ -89,9 +89,9 @@ of version strings. Do not infer compatibility from a newer release's existence.
 
 ## Evaluation, realization and migration cost
 
-The root exports only `lib`. Its shape can be inspected without even forcing
+The root exports `lib` and lazy maintenance `packages`. Its shape can be inspected without even forcing
 the Nixpkgs input, and the evaluation test proves this with a deliberately
-failing input. There are no eager packages, development shells or build checks.
+failing input. There are no eager package realizations, development shells or build checks.
 Selecting a tool's derivation evaluates its recipe; entering a consumer
 environment or building the selected component realizes the closure. A cold
 evaluation can fetch Nixpkgs and small recipe inputs, not heavy compilers.
@@ -145,3 +145,24 @@ migration, not before. The root's evaluation checks and unchanged-launcher
 tests do not replace consumer compiler, test, lint, distribution or fuzz gates.
 Fresh-source evaluation is covered; native runtime verification of the
 refreshed graph and native Linux execution remain separate work.
+
+## Layout and maintenance interface in 0.2.0
+
+The public tree now uses `tool/`, `test/` and `doc/`. `AGENTS.md` is public;
+reserved private/local/scratch roots are ignored and excluded from archives.
+The three former public TODO items remain public in `doc/verification.md`;
+old releases and consumer pins were not rewritten.
+
+The optional upstream Rust family is now fetched by the same exact revision
+and SHA-256 rather than tracked as a third-party source copy. Both-platform
+component evaluation, including Rust/Cargo and native dependencies, produces
+identical derivation/output identities before and after this migration and
+from a Git-free archive. No compiler was rebuilt. The two new maintenance
+command wrappers were built and executed using the existing shared Python/Git.
+
+The working checkout and Git-free archive each passed 38 Python tests; shell
+syntax, portable checksums, staged publication audit and both-platform flake
+checks also passed. The read-only `check-deps` reported a newer upstream
+catalog revision; availability alone is not compatibility approval, and the
+catalog lock and all dependency versions remain unchanged. Native Linux and
+consumer runtime checks remain the separate obligations in `verification.md`.

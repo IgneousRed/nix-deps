@@ -14,7 +14,8 @@ import tempfile
 OWNER = Path(__file__).resolve().parents[1]
 SOURCE = 'nix-project-dev'
 LOCK = 'nix-project-dev.lock.json'
-FILES = ('scripts/dev', 'scripts/environment-exec.py')
+FILES = ('tool/dev', 'tool/environment-exec.py')
+LEGACY_FILES = ('scripts/dev', 'scripts/environment-exec.py')
 
 
 def git(repo, *args):
@@ -27,7 +28,8 @@ def release(revision):
     if git(OWNER, 'cat-file', '-t', revision).strip() != b'commit':
         raise ValueError('revision is not a commit')
     contents = {}
-    for name in FILES:
+    files = FILES if git(OWNER, 'ls-tree', revision, '--', FILES[0]) else LEGACY_FILES
+    for name in files:
         entry = git(OWNER, 'ls-tree', revision, '--', name)
         if not entry.startswith(b'100755 blob '):
             raise ValueError(f'{name}: missing or not executable in the selected revision')
@@ -42,16 +44,16 @@ def release(revision):
 
 
 def check_files(project, contents, *, first_adoption=False):
-    scripts = project / 'scripts'
-    if scripts.is_symlink() or not scripts.is_dir():
-        raise ValueError('scripts must be a real directory')
+    directory = project / next(iter(contents)).split('/')[0]
+    if directory.is_symlink() or not directory.is_dir():
+        raise ValueError('bootstrap directory must be a real directory')
     for name, expected in contents.items():
         path = project / name
         if path.is_symlink() or not path.is_file() or path.read_bytes() != expected:
             raise ValueError(f'{name} differs from the pinned source; not overwriting it')
         # A legacy checkout may invoke this helper only via the pinned Python.
         # Normalize that one mode in the draft; a nonexecutable launcher is drift.
-        if first_adoption and name == 'scripts/environment-exec.py':
+        if first_adoption and name.endswith('/environment-exec.py'):
             continue
         if not path.stat().st_mode & 0o100:
             raise ValueError(f'{name} lost its executable mode')
@@ -83,7 +85,7 @@ def update(project, revision, output):
     lock, contents = release(revision)
     if Path(os.fsdecode(git(project, 'rev-parse', '--show-toplevel').rstrip(b'\n'))).resolve() != project:
         raise ValueError('select the consumer repository root')
-    dirty = git(project, 'status', '--porcelain', '--untracked-files=all', '--', LOCK, *FILES)
+    dirty = git(project, 'status', '--porcelain', '--untracked-files=all', '--', LOCK, *FILES, *LEGACY_FILES)
     if dirty:
         raise ValueError('commit or resolve local launcher/lock edits before updating')
     check_base(project, contents)
@@ -101,12 +103,24 @@ def update(project, revision, output):
             # though `worktree add` reports failure; include it in cleanup.
             git(project, 'worktree', 'add', '--quiet', '--detach', str(draft), head)
             check_base(draft, contents)
+            # The old lock authenticates the legacy pair before migration. Do
+            # not overwrite a separate new-layout file or symlink in the draft.
+            old_lock = draft / LOCK
+            old_files = json.loads(old_lock.read_text())['sha256'] if old_lock.exists() else contents
             for name, data in contents.items():
                 path = draft / name
-                if path.read_bytes() != data:
+                if name not in old_files and (path.exists() or path.is_symlink()):
+                    raise ValueError(f'{name}: destination already exists')
+                if path.parent.is_symlink():
+                    raise ValueError('bootstrap directory must not be a symlink')
+                path.parent.mkdir(exist_ok=True)
+                if not path.exists() or path.read_bytes() != data:
                     path.write_bytes(data)
                 if not path.stat().st_mode & 0o100:
                     path.chmod(path.stat().st_mode | 0o111)
+            for name in old_files:
+                if name not in contents:
+                    (draft / name).unlink()
             (draft / LOCK).write_text(json.dumps(lock, indent=2) + '\n')
             check(draft)
             # Serialize concurrent publishers; never move into an existing directory.
