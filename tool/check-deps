@@ -6,6 +6,7 @@ as unchecked. Use --offline to validate pins without any network access.
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -37,7 +38,13 @@ def main():
         ref = original.get('ref', 'HEAD')
         url = 'https://api.github.com/repos/{}/{}/commits/{}'.format(pinned['owner'], pinned['repo'], ref)
         try:
-            request = urllib.request.Request(url, headers={'User-Agent': 'nix-deps-check-deps'})
+            headers = {'User-Agent': 'nix-deps-check-deps'}
+            token = os.environ.get('GH_TOKEN') or os.environ.get('GITHUB_TOKEN')
+            if token:
+                if any(ord(character) < 33 or ord(character) > 126 for character in token):
+                    raise ValueError('GitHub token must be printable ASCII without whitespace')
+                headers['Authorization'] = 'Bearer ' + token
+            request = urllib.request.Request(url, headers=headers)
             with urllib.request.urlopen(request, timeout=15) as response:
                 latest = json.load(response)['sha']
             print(name + ': ' + ('current' if latest == revision else 'upstream available ' + latest + ' (review required)'))

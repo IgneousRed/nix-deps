@@ -108,3 +108,20 @@ First-party bootstrap copying is the narrow exception documented in
 `AGENTS.md`; third-party recipe sources are pinned Nix fetches. The independent
 private companion contains only private planning and is never required for a
 build. Public verification gaps live in [doc/verification.md](doc/verification.md).
+
+### GitHub authentication and ARM Linux maintenance
+
+`check-deps` sends `Authorization: Bearer` with the first non-empty runtime
+variable `GH_TOKEN`, then `GITHUB_TOKEN`. With neither set it uses anonymous
+GitHub API requests. Tokens are not printed or written to locks. Supply them
+through your runtime environment; never put them in a flake, source allowlist
+or environment manifest. `tool/dev` inherits both variables for commands;
+a consumer manifest may explicitly remove them through `unset`. This runtime
+API authentication does not add tokens to Nix derivations or change build
+sandbox inputs, nor does it configure Nix's separate input-fetch authentication.
+
+Maintenance packages are available at `packages.aarch64-linux.check-deps` and
+`packages.aarch64-linux.check-publication` too, using Python 3.15 and Git from
+the same pinned catalog. Native toolchain support (`lib.systems` and
+`lib.mkToolchain`) remains limited to Apple Silicon Darwin and x86_64 Linux;
+ARM Linux maintenance exports are not a claim of native Odin/LLVM support.

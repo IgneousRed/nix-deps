@@ -6,10 +6,11 @@
   outputs = { nixpkgs, ... }:
     let
       systems = [ "aarch64-darwin" "x86_64-linux" ];
+      maintenanceSystems = systems ++ [ "aarch64-linux" ];
       packageSets = builtins.listToAttrs (map (system: {
         name = system;
         value = import nixpkgs { inherit system; };
-      }) systems);
+      }) maintenanceSystems);
       mkToolchain = { system }:
         assert builtins.elem system systems;
         let pkgs = packageSets.${system};
@@ -25,7 +26,9 @@
         name = system;
         value = let
           pkgs = packageSets.${system};
-          toolchain = mkToolchain { inherit system; };
+          # ARM Linux is maintenance-only, not a supported native Odin toolchain.
+          toolchain = if builtins.elem system systems then mkToolchain { inherit system; }
+            else { python = pkgs.python315; git = pkgs.git; };
           command = name: script: pkgs.writeShellScriptBin name ''
             export PATH=${toolchain.git}/bin:$PATH
             exec ${toolchain.python}/bin/python3 -I ${script} "$@"
@@ -34,7 +37,7 @@
           check-publication = command "check-publication" ./tool/check-publication;
           check-deps = command "check-deps" ./tool/check-deps;
         };
-      }) systems);
+      }) maintenanceSystems);
       # Maintenance packages are lazy; root inspection realizes no tools.
       # Consumers select components explicitly and share this exact package set.
       lib = {

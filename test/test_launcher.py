@@ -245,6 +245,18 @@ ln -sfn "$5" "$2"
         result = self.launch('undeclared-tool')
         self.assertEqual(result.returncode, 127, result.stderr)
 
+    def test_github_tokens_pass_through_and_respect_manifest_unset(self):
+        tokens = {'GH_TOKEN': 'fixture-gh-token', 'GITHUB_TOKEN': 'fixture-github-token'}
+        code = 'import json,os; print(json.dumps({k:os.environ.get(k) for k in ("GH_TOKEN","GITHUB_TOKEN")}))'
+        result = self.launch('python3', '-I', '-c', code, extra=tokens)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), tokens)
+        self.manifest['unset'] += list(tokens)
+        self.write_manifest()
+        result = self.launch('python3', '-I', '-c', code, extra=tokens)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), dict.fromkeys(tokens))
+
     def test_inherited_markers_do_not_bypass_a_changed_lock(self):
         extra = {'PROJECT_ROOT': str(self.project), 'PROJECT_NIX_ENVIRONMENT': str(self.environment)}
         (self.project / 'flake.lock').write_text('{"fixture":2}\n')

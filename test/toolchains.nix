@@ -24,11 +24,20 @@ let
     nixpkgs = throw "Root flake inspection forced nixpkgs";
   };
   native = flake.lib.toolchain.aarch64-darwin;
+  armPkgs = flake.lib.pkgs.aarch64-linux;
 in
 assert builtins.attrNames lazy == [ "lib" "packages" ];
 assert builtins.attrNames lazy.lib.toolchain == [ "aarch64-darwin" "x86_64-linux" ];
+assert builtins.attrNames lazy.packages == [ "aarch64-darwin" "aarch64-linux" "x86_64-linux" ];
+assert !(builtins.tryEval (flake.lib.mkToolchain { system = "aarch64-linux"; })).success;
+assert builtins.all (name: flake.packages.aarch64-linux.${name}.system == "aarch64-linux")
+  [ "check-deps" "check-publication" ];
 assert lazy.lib.systems == [ "aarch64-darwin" "x86_64-linux" ];
 assert !(builtins.tryEval (flake.lib.mkToolchain { system = "x86_64-darwin"; })).success;
+assert builtins.all (name:
+  armPkgs.lib.hasInfix (builtins.unsafeDiscardStringContext "${armPkgs.python315}/bin/python3") flake.packages.aarch64-linux.${name}.text
+  && armPkgs.lib.hasInfix (builtins.unsafeDiscardStringContext "${armPkgs.git}/bin") flake.packages.aarch64-linux.${name}.text)
+  [ "check-deps" "check-publication" ];
 assert native.odin.version == "dev-2026-11a";
 assert native.native.version == "23.1.6";
 assert native.python.version == "3.15.2";
