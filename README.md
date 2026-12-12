@@ -118,12 +118,15 @@ can simply execute `"$(dirname "$0")/dev" check-deps "$@"`.
 `check-publication [PROJECT]` inspects staged Git blobs by default; use
 `--revision HEAD` to inspect a committed release tree. It requires public
 `AGENTS.md`, `LICENSE`, root reserved ignore/export rules and inherited Git
-email; rejects private/local/scratch and legacy reserved paths, legacy root
-folders, gitlinks, escaping symlinks and common secret signatures. It reports
+email. Repository and worktree email overrides both fail the check. Git
+evaluates the snapshot's ignore and export patterns in an isolated temporary
+repository, so local settings and unstaged edits cannot change the result.
+The checker rejects private/local/scratch and legacy reserved paths, legacy root
+folders, gitlinks, escaping symlink chains and common secret signatures. It reports
 paths/categories, not secret values. It is a guard against common mistakes, not
 proof that all sensitive content has been found. A non-Nix public repository
 may copy `tool/check-publication` unchanged and invoke it with Python 3.9+ and
-Git. Nix consumers do not copy it: they use the shared flake package on PATH.
+Git 2.30 or newer. Nix consumers use the shared flake package on PATH.
 
 For a locked legacy consumer, run the `tool/sync update` command above from a
 clone containing both its old pinned source commit and this release. Review
@@ -141,7 +144,8 @@ build. Public verification gaps live in [doc/verification.md](doc/verification.m
 
 `check-deps` sends `Authorization: Bearer` with the first non-empty runtime
 variable `GH_TOKEN`, then `GITHUB_TOKEN`. With neither set it uses anonymous
-GitHub API requests. Tokens are not printed or written to locks. Supply them
+GitHub API requests. The checker sends credentials only on the original
+request and omits them on redirects. Tokens are not printed or written to locks. Supply them
 through your runtime environment; never put them in a flake, source allowlist
 or environment manifest. `tool/dev` inherits both variables for commands;
 a consumer manifest may explicitly remove them through `unset`. This runtime

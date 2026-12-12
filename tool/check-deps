@@ -5,12 +5,24 @@ Availability is not compatibility certification. Non-GitHub inputs are reported
 as unchecked. Use --offline to validate pins without any network access.
 """
 import argparse
+import base64
 import json
 import os
 from pathlib import Path
 import re
 import sys
+from urllib.parse import quote
 import urllib.request
+
+
+def valid_hash(value):
+    if not isinstance(value, str) or not value.startswith('sha256-'):
+        return False
+    try:
+        digest = base64.b64decode(value[7:], validate=True)
+    except ValueError:
+        return False
+    return len(digest) == 32 and base64.b64encode(digest).decode() == value[7:]
 
 
 def main():
@@ -22,13 +34,16 @@ def main():
     failed = False
     for name, node in sorted(lock['nodes'].items()):
         pinned = node.get('locked')
-        if not pinned:
+        if pinned is None:
             continue
+        if not isinstance(pinned, dict) or not pinned.get('type'):
+            raise ValueError(name + ': invalid locked input')
         if pinned.get('type') != 'github':
             print(name + ': unchecked non-GitHub input')
             continue
         revision = pinned.get('rev', '')
-        if not re.fullmatch('[0-9a-f]{40}', revision) or not pinned.get('narHash', '').startswith('sha256-'):
+        if (not isinstance(revision, str) or not re.fullmatch('[0-9a-f]{40}', revision)
+                or not valid_hash(pinned.get('narHash'))):
             raise ValueError(name + ': missing exact revision/NAR hash')
         print(name + ': pinned ' + revision)
         if args.offline:
@@ -36,17 +51,20 @@ def main():
         # Follow an explicit upstream branch when one was declared, otherwise HEAD.
         original = node.get('original', {})
         ref = original.get('ref', 'HEAD')
-        url = 'https://api.github.com/repos/{}/{}/commits/{}'.format(pinned['owner'], pinned['repo'], ref)
+        url = 'https://api.github.com/repos/{}/{}/commits/{}'.format(
+            quote(pinned['owner'], safe=''), quote(pinned['repo'], safe=''), quote(ref, safe=''))
         try:
-            headers = {'User-Agent': 'nix-deps-check-deps'}
+            request = urllib.request.Request(url, headers={'User-Agent': 'nix-deps-check-deps'})
             token = os.environ.get('GH_TOKEN') or os.environ.get('GITHUB_TOKEN')
             if token:
                 if any(ord(character) < 33 or ord(character) > 126 for character in token):
                     raise ValueError('GitHub token must be printable ASCII without whitespace')
-                headers['Authorization'] = 'Bearer ' + token
-            request = urllib.request.Request(url, headers=headers)
+                request.add_unredirected_header('Authorization', 'Bearer ' + token)
             with urllib.request.urlopen(request, timeout=15) as response:
-                latest = json.load(response)['sha']
+                result = json.load(response)
+            latest = result.get('sha') if isinstance(result, dict) else None
+            if not isinstance(latest, str) or not re.fullmatch('[0-9a-f]{40}', latest):
+                raise ValueError('invalid GitHub commit response')
             print(name + ': ' + ('current' if latest == revision else 'upstream available ' + latest + ' (review required)'))
         except (OSError, ValueError, KeyError) as error:
             print(name + ': update check failed: ' + str(error), file=sys.stderr)

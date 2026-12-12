@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import urllib.error
+import urllib.request
 
 CHECKER = Path(__file__).resolve().parents[1] / 'tool/check-deps'
 REVISION = 'a' * 40
@@ -22,7 +23,7 @@ class DependencyTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         (self.root / 'flake.lock').write_text(json.dumps({'nodes': {'dependency': {
             'locked': {'type': 'github', 'owner': 'fixture', 'repo': 'dependency',
-                       'rev': REVISION, 'narHash': 'sha256-fixture'},
+                       'rev': REVISION, 'narHash': 'sha256-' + 'A' * 43 + '='},
             'original': {'ref': 'stable'},
         }}}))
         self.main = runpy.run_path(str(CHECKER))['main']
@@ -60,8 +61,28 @@ class DependencyTests(unittest.TestCase):
         self.assertEqual(status, 0)
         request.assert_not_called()
 
+    def test_offline_rejects_invalid_nar_hashes(self):
+        path = self.root / 'flake.lock'
+        lock = json.loads(path.read_text())
+        for value in (None, 'sha256-', 'sha256-Zm9v', 'sha256-' + '!' * 43 + '='):
+            with self.subTest(value=value):
+                lock['nodes']['dependency']['locked']['narHash'] = value
+                path.write_text(json.dumps(lock))
+                with self.assertRaisesRegex(ValueError, 'NAR hash'):
+                    self.run_check({}, offline=True)
+
+    def test_redirect_does_not_forward_github_token(self):
+        status, request, _ = self.run_check({'GH_TOKEN': 'fixture-token'})
+        self.assertEqual(status, 0)
+        original = request.call_args.args[0]
+        self.assertEqual(original.get_header('Authorization'), 'Bearer fixture-token')
+        redirected = urllib.request.HTTPRedirectHandler().redirect_request(
+            original, None, 302, 'Found', {}, 'https://fixture.invalid/redirect')
+        self.assertFalse(redirected.has_header('Authorization'))
+
     def test_http_failure_does_not_print_credentials(self):
         error = urllib.error.HTTPError('https://api.github.com/fixture', 403, 'Forbidden', {}, None)
+        self.addCleanup(error.close)
         status, _, output = self.run_check({'GH_TOKEN': 'private-fixture-token'}, error=error)
         self.assertEqual(status, 1)
         self.assertIn('403', output)
