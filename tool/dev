@@ -34,10 +34,14 @@ case "$nix" in
     /*) ;;
     *) nix="$(pwd -P)/$nix" ;;
 esac
-work="$project/.work/nix"
-mkdir -p "$work"
+# Both live commands and the last selected profile must survive scratch cleanup.
+roots="$project/.local/nix"
+if [ -L "$project/.local" ] || [ -L "$roots" ]; then
+    fail 'refusing symlinked .local or .local/nix state directory'
+fi
+mkdir -p "$roots"
 # Recover abandoned staging trees from killed runs without touching active runs.
-for stale in "$work"/stage.*; do
+for stale in "$roots"/stage.*; do
     [ -d "$stale" ] || continue
     [ -f "$stale/pid" ] || continue
     IFS= read -r stale_pid < "$stale/pid" 2>/dev/null || continue
@@ -64,7 +68,7 @@ for stale in "$work"/stage.*; do
     fi
     rm -rf "$stale"
 done
-staging=$(mktemp -d "$work/stage.XXXXXX")
+staging=$(mktemp -d "$roots/stage.XXXXXX")
 child=
 cleanup() {
     if [ -n "$child" ]; then
@@ -169,8 +173,8 @@ export PROJECT_ROOT="$project" PROJECT_NIX_ENVIRONMENT="$environment"
 # Publish the last-selected root only after this invocation owns its own root.
 # Nix refuses a dangling link. This generated entry is owned by this launcher;
 # removing the link never removes a closure or another invocation's private root.
-view="$work/environment"
-[ "$profile" = dev ] || view="$work/$profile-environment"
+view="$roots/environment"
+[ "$profile" = dev ] || view="$roots/$profile-environment"
 if [ -L "$view" ] && [ ! -e "$view" ]; then
     rm -- "$view"
 fi

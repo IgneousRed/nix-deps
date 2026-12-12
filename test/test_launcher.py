@@ -29,6 +29,7 @@ class LauncherTests(unittest.TestCase):
         self.project = self.directory / 'source archive # with spaces'
         (self.project / 'tool').mkdir(parents=True)
         (self.project / 'nix').mkdir()
+        self.roots = self.project / '.local/nix'
         for name in ('dev', 'environment-exec.py'):
             shutil.copy2(SCRIPTS / name, self.project / 'tool' / name)
         (self.project / 'flake.nix').write_text('{ /* fixture only */ }\n')
@@ -153,9 +154,8 @@ ln -sfn "$5" "$2"
         result = self.launch('--profile', 'analysis', 'python3', '-V')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('path:.#analysis-environment', self.arguments.read_text().splitlines())
-        work = self.project / '.work/nix'
-        self.assertEqual((work / 'analysis-environment').resolve(), self.environment)
-        self.assertFalse((work / 'environment').exists())
+        self.assertEqual((self.roots / 'analysis-environment').resolve(), self.environment)
+        self.assertFalse((self.roots / 'environment').exists())
         self.assertNotEqual(self.launch('--profile', '../escape', 'python3').returncode, 0)
 
     def test_no_command_enters_shell_in_selected_environment(self):
@@ -178,11 +178,26 @@ ln -sfn "$5" "$2"
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, str(self.environment))
 
+    def test_symlinked_state_cannot_redirect_stale_stage_cleanup(self):
+        outside = self.directory / 'other state'
+        stage = outside / 'nix/stage.unrelated'
+        stage.mkdir(parents=True)
+        (stage / 'pid').write_text('2147483647\n')
+        for link, target in ((self.roots.parent, outside), (self.roots, outside / 'nix')):
+            with self.subTest(link=link):
+                link.parent.mkdir(exist_ok=True)
+                link.symlink_to(target, target_is_directory=True)
+                result = self.launch('--eval', 'packages.fixture.version')
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn('symlink', result.stderr)
+                self.assertTrue(stage.exists())
+                self.assertFalse(self.arguments.exists())
+                link.unlink()
+
     def test_stale_recovery_retains_orphan_root_until_command_exit(self):
-        work = self.project / '.work/nix'
-        work.mkdir(parents=True)
+        self.roots.mkdir(parents=True)
         def stage(name, parent_pid, realized=False, handoff=False, command_pid=None):
-            path = work / ('stage.' + name)
+            path = self.roots / ('stage.' + name)
             path.mkdir()
             (path / 'pid').write_text(str(parent_pid) + '\n')
             if realized:
@@ -232,6 +247,7 @@ ln -sfn "$5" "$2"
                           '/usr/bin', '/bin', '/usr/sbin', '/sbin'])
         self.assertEqual(observed['args'], ['two words', '$(literal)', ''])
         self.assertFalse((self.snapshot / '.work').exists())
+        self.assertFalse((self.snapshot / '.local').exists())
         self.assertFalse((self.snapshot / '.venv').exists())
         self.assertFalse((self.snapshot / 'results').exists())
         self.assertFalse((self.snapshot / 'tool/dev').exists())
@@ -244,9 +260,9 @@ ln -sfn "$5" "$2"
         self.assertEqual(self.publication_arguments.read_text().splitlines(),
                          ['--extra-experimental-features', 'nix-command flakes', 'build',
                           '--no-update-lock-file', '--out-link',
-                          str(self.project / '.work/nix/environment'), str(self.environment)])
+                          str(self.roots / 'environment'), str(self.environment)])
         self.assertFalse(self.store_arguments.exists())
-        self.assertEqual(list((self.project / '.work/nix').glob('stage.*')), [])
+        self.assertEqual(list(self.roots.glob('stage.*')), [])
         result = self.launch('undeclared-tool')
         self.assertEqual(result.returncode, 127, result.stderr)
 
@@ -307,12 +323,13 @@ exec ''' + shlex.quote(sys.executable) + ''' "$@"
                           '--no-update-lock-file', 'path:.#packages.fixture.version', '--raw'])
         self.assertEqual((self.snapshot / 'metadata with spaces/config.json').read_text(), '{"kept":true}\n')
         self.assertFalse((self.snapshot / '.work').exists())
+        self.assertFalse((self.snapshot / '.local').exists())
         self.assertFalse((self.snapshot / '.venv').exists())
         self.assertFalse((self.snapshot / 'results').exists())
-        self.assertFalse((self.project / '.work/nix/environment').exists())
+        self.assertFalse((self.roots / 'environment').exists())
         self.assertFalse(self.store_arguments.exists())
         self.assertFalse(self.publication_arguments.exists())
-        self.assertEqual(list((self.project / '.work/nix').glob('stage.*')), [])
+        self.assertEqual(list(self.roots.glob('stage.*')), [])
 
     def test_eval_refuses_changed_input_without_updating_reviewed_lock(self):
         reviewed = '{"input":"A"}\n'
@@ -330,29 +347,27 @@ exec ''' + shlex.quote(sys.executable) + ''' "$@"
                 self.assertIn('--no-update-lock-file', self.arguments.read_text().splitlines())
                 self.assertFalse(self.publication_arguments.exists())
                 self.assertFalse(self.store_arguments.exists())
-                self.assertEqual(list((self.project / '.work/nix').glob('stage.*')), [])
+                self.assertEqual(list(self.roots.glob('stage.*')), [])
                 shutil.rmtree(self.snapshot)
 
     def test_failed_realization_preserves_previous_environment_root_and_cleans_stage(self):
         self.queue.mkdir(parents=True)
-        work = self.project / '.work/nix'
-        work.mkdir()
-        (work / 'environment').symlink_to(self.environment)
+        self.roots.mkdir(parents=True)
+        (self.roots / 'environment').symlink_to(self.environment)
         result = self.launch('unused-command', extra={'TEST_NIX_FAILURE': '1'})
         self.assertEqual(result.returncode, 7)
         self.assertTrue(self.pending.is_dir())
-        self.assertEqual((work / 'environment').resolve(), self.environment)
-        self.assertEqual(list(work.glob('stage.*')), [])
+        self.assertEqual((self.roots / 'environment').resolve(), self.environment)
+        self.assertEqual(list(self.roots.glob('stage.*')), [])
 
     def test_dangling_environment_view_recovers_and_real_paths_are_preserved(self):
-        work = self.project / '.work/nix'
-        work.mkdir()
-        view = work / 'environment'
+        self.roots.mkdir(parents=True)
+        view = self.roots / 'environment'
         view.symlink_to(self.directory / 'missing environment')
         result = self.launch('python3', '-I', '-c', 'pass')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(view.resolve(), self.environment)
-        self.assertEqual(list(work.glob('stage.*')), [])
+        self.assertEqual(list(self.roots.glob('stage.*')), [])
         view.unlink()
         view.mkdir()
         (view / 'keep.txt').write_text('existing real directory contents')
@@ -366,7 +381,7 @@ exec ''' + shlex.quote(sys.executable) + ''' "$@"
         self.assertNotEqual(result.returncode, 0, result.stderr)
         self.assertEqual(view.read_text(), 'existing real file')
         self.assertFalse(self.store_arguments.exists())
-        self.assertEqual(list(work.glob('stage.*')), [])
+        self.assertEqual(list(self.roots.glob('stage.*')), [])
 
     def test_source_traversal_symlinks_and_generated_trees_fail_before_nix(self):
         (self.project / 'outside-link').symlink_to(self.directory)
@@ -377,7 +392,7 @@ exec ''' + shlex.quote(sys.executable) + ''' "$@"
                 result = self.launch('unused-command')
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertFalse(self.arguments.exists())
-                self.assertEqual(list((self.project / '.work/nix').glob('stage.*')), [])
+                self.assertEqual(list(self.roots.glob('stage.*')), [])
 
     def test_nested_private_inputs_fail_before_nix(self):
         for name in ('.private', '.local', '.vendor', '.deps'):
@@ -404,7 +419,7 @@ exec ''' + shlex.quote(sys.executable) + ''' "$@"
                 self.assertIn('symlink', result.stderr)
                 self.assertFalse(self.arguments.exists())
                 self.assertFalse(self.snapshot.exists())
-                self.assertEqual(list((self.project / '.work/nix').glob('stage.*')), [])
+                self.assertEqual(list(self.roots.glob('stage.*')), [])
 
     def test_outer_project_symlink_preserves_regular_nested_input_with_spaces(self):
         alias = self.directory / 'project alias with spaces'
@@ -418,7 +433,7 @@ exec ''' + shlex.quote(sys.executable) + ''' "$@"
         self.assertEqual((self.snapshot / 'metadata with spaces/config.json').read_text(),
                          '{"kept":true}\n')
         self.assertFalse((self.project / '.git').exists())
-        self.assertEqual(list((self.project / '.work/nix').glob('stage.*')), [])
+        self.assertEqual(list(self.roots.glob('stage.*')), [])
 
     def test_invalid_environment_manifests_are_rejected(self):
         for manifest in (
@@ -446,7 +461,7 @@ exec ''' + shlex.quote(sys.executable) + ''' "$@"
         mkdir.unlink()
         mkdir.write_text('''#!/bin/sh
 if [ "$2" = "$HOME/.local/state/nix/gc-requests/pending" ]; then
-    for stage in "$PROJECT_ROOT"/.work/nix/stage.*; do
+    for stage in "$PROJECT_ROOT"/.local/nix/stage.*; do
         [ ! -d "$stage" ] || exit 1
     done
 fi
@@ -498,7 +513,7 @@ exec ''' + shlex.quote(str(real_mkdir)) + ''' "$@"
                 result = self.launch('/bin/sh', '-c',
                                      'kill -' + str(number) + ' "$$"; exit 42')
                 self.assertEqual(result.returncode, 128 + number, result.stderr)
-                self.assertEqual(list((self.project / '.work/nix').glob('stage.*')), [])
+                self.assertEqual(list(self.roots.glob('stage.*')), [])
 
     def test_concurrent_commands_keep_independent_roots_until_each_command_exits(self):
         self.queue.mkdir(parents=True)
@@ -527,14 +542,16 @@ exec ''' + shlex.quote(str(real_mkdir)) + ''' "$@"
             return process
 
         first = start(self.environment, self.directory / 'first input snapshot')
-        work = self.project / '.work/nix'
-        first_root = next(work.glob('stage.*/environment'))
+        self.assertFalse((self.project / '.work/nix').exists())
+        shutil.rmtree(self.project / '.work')
+        self.assertEqual((self.roots / 'environment').resolve(), self.environment)
+        first_root = next(self.roots.glob('stage.*/environment'))
         self.assertEqual(first_root.resolve(), self.environment)
-        (work / 'environment').unlink()
-        (work / 'environment').symlink_to(self.directory / 'missing project view')
+        (self.roots / 'environment').unlink()
+        (self.roots / 'environment').symlink_to(self.directory / 'missing project view')
         other = start(second, self.directory / 'second input snapshot')
-        self.assertEqual((work / 'environment').resolve(), second)
-        self.assertEqual({path.resolve() for path in work.glob('stage.*/environment')},
+        self.assertEqual((self.roots / 'environment').resolve(), second)
+        self.assertEqual({path.resolve() for path in self.roots.glob('stage.*/environment')},
                          {self.environment, second})
         self.assertFalse(self.pending.exists())
         other.communicate(input='x', timeout=5)
@@ -545,8 +562,8 @@ exec ''' + shlex.quote(str(real_mkdir)) + ''' "$@"
         first.communicate(timeout=5)
         self.assertEqual(first.returncode, 143)
         self.assertTrue(self.pending.is_dir())
-        self.assertEqual(list(work.glob('stage.*')), [])
-        self.assertEqual((work / 'environment').resolve(), second)
+        self.assertEqual(list(self.roots.glob('stage.*')), [])
+        self.assertEqual((self.roots / 'environment').resolve(), second)
 
 
 class PythonDispatchTests(unittest.TestCase):

@@ -4,6 +4,19 @@ This repository maintains a pinned shared Nix toolchain and the `nix-project-dev
 
 Two first-party bootstrap files give a project a single entry point: `./tool/dev` for its shell, `./tool/dev COMMAND` for a command, and `./tool/dev --profile NAME` for optional tools. The launcher filters evaluation inputs, holds a Nix root while the command runs, and releases disposable staging afterward. Ambiguous orphan stages are preserved rather than deleting a possibly live root. Each consumer owns its flake, profiles, source allowlist and any language setup. Consumers do not need this repository, Git, a system Python or a separate launcher installation to activate.
 
+## Environment roots
+
+The launcher keeps the last successful selection at `.local/nix/environment`
+or `.local/nix/NAME-environment` for a named profile. Each live invocation
+also has a separate `.local/nix/stage.*` directory so another selection or
+scratch cleanup cannot unroot a running command. Both state directories
+(`.local` and `.local/nix`) must be real directories.
+
+After updating the bootstrap, activate each needed profile once to register
+its new root. The launcher leaves previous roots alone. Keep them until
+the new selections are verified and earlier commands have finished.
+Evaluation alone does not register a persistent root.
+
 ## Optional cleanup after activation
 
 On machines with a cleanup worker, opt in by creating the directory
@@ -16,7 +29,8 @@ preserves the original exit status.
 
 The launcher leaves active and persistent environment roots in place. Garbage
 collection is handled separately by the host worker. If the queue directory
-is absent, the launcher skips the request.
+is absent, the launcher skips the request. Use a temporary `HOME` in
+launcher tests, including tests that replace Nix with a fixture.
 
 ## Develop and test
 
