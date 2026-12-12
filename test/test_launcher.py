@@ -22,6 +22,10 @@ class LauncherTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix='project-launcher-')
         self.addCleanup(self.temporary.cleanup)
         self.directory = Path(self.temporary.name).resolve()
+        self.home = self.directory / 'fixture home'
+        self.home.mkdir()
+        self.queue = self.home / '.local/state/nix/gc-requests'
+        self.pending = self.queue / 'pending'
         self.project = self.directory / 'source archive # with spaces'
         (self.project / 'tool').mkdir(parents=True)
         (self.project / 'nix').mkdir()
@@ -129,6 +133,7 @@ ln -sfn "$5" "$2"
         rogue.write_text('#!/bin/sh\nexit 0\n')
         rogue.chmod(0o755)
         self.exported = os.environ | {
+            'HOME': str(self.home),
             'PATH': str(self.tools) + os.pathsep + str(self.undeclared), 'REMOVE_ME': 'host value',
             'TEST_NIX_ARGUMENTS': str(self.arguments), 'TEST_NIX_SNAPSHOT': str(self.snapshot),
             'TEST_NIX_PUBLICATION_ARGUMENTS': str(self.publication_arguments),
@@ -291,9 +296,12 @@ exec ''' + shlex.quote(sys.executable) + ''' "$@"
         self.assertEqual(observed, [str(self.project), str(self.environment)] * (len(observed) // 2))
 
     def test_eval_uses_the_same_allowlist_without_realizing_an_environment(self):
+        self.queue.mkdir(parents=True)
         result = self.launch('--eval', 'packages.fixture.version', '--raw')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, 'fixture evaluation\n')
+        self.assertEqual(result.stderr, '')
+        self.assertEqual(list(self.pending.iterdir()), [])
         self.assertEqual(self.arguments.read_text().splitlines(),
                          ['--extra-experimental-features', 'nix-command flakes', 'eval',
                           '--no-update-lock-file', 'path:.#packages.fixture.version', '--raw'])
@@ -326,11 +334,13 @@ exec ''' + shlex.quote(sys.executable) + ''' "$@"
                 shutil.rmtree(self.snapshot)
 
     def test_failed_realization_preserves_previous_environment_root_and_cleans_stage(self):
+        self.queue.mkdir(parents=True)
         work = self.project / '.work/nix'
         work.mkdir()
         (work / 'environment').symlink_to(self.environment)
         result = self.launch('unused-command', extra={'TEST_NIX_FAILURE': '1'})
         self.assertEqual(result.returncode, 7)
+        self.assertTrue(self.pending.is_dir())
         self.assertEqual((work / 'environment').resolve(), self.environment)
         self.assertEqual(list(work.glob('stage.*')), [])
 
@@ -428,9 +438,54 @@ exec ''' + shlex.quote(sys.executable) + ''' "$@"
                     text=True, capture_output=True, timeout=10)
                 self.assertEqual(result.returncode, 2, result.stderr)
 
-    def test_command_exit_status_is_preserved(self):
-        result = self.launch('python3', '-I', '-c', 'raise SystemExit(23)')
-        self.assertEqual(result.returncode, 23, result.stderr)
+    def test_cleanup_request_follows_command_and_stage_removal_and_coalesces(self):
+        self.queue.mkdir(parents=True)
+        # Observe the stage at the instant of the request, before the worker could run.
+        mkdir = self.tools / 'mkdir'
+        real_mkdir = mkdir.resolve()
+        mkdir.unlink()
+        mkdir.write_text('''#!/bin/sh
+if [ "$2" = "$HOME/.local/state/nix/gc-requests/pending" ]; then
+    for stage in "$PROJECT_ROOT"/.work/nix/stage.*; do
+        [ ! -d "$stage" ] || exit 1
+    done
+fi
+exec ''' + shlex.quote(str(real_mkdir)) + ''' "$@"
+''')
+        mkdir.chmod(0o755)
+        result = self.launch('/bin/sh', '-c',
+                             '[ ! -e "$HOME/.local/state/nix/gc-requests/pending" ] || exit 99; '
+                             'printf done; printf diagnostic >&2; exit 23')
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (23, 'done', 'diagnostic'))
+        self.assertEqual(list(self.pending.iterdir()), [])
+        marker = self.pending.stat()
+        result = self.launch('/bin/sh', '-c', 'exit 0')
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, '', ''))
+        self.assertTrue(os.path.samestat(marker, self.pending.stat()))
+        self.assertEqual(list(self.queue.iterdir()), [self.pending])
+        self.assertFalse(self.store_arguments.exists())
+
+    def test_cleanup_requires_absolute_home_and_existing_queue(self):
+        result = self.launch('--eval', 'fixture')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.home / '.local').exists())
+        self.queue.mkdir(parents=True)
+        self.exported.pop('HOME')
+        for extra in ({}, {'HOME': ''}, {'HOME': self.home.name}):
+            with self.subTest(extra=extra):
+                result = self.launch('--eval', 'fixture', extra=extra)
+                self.assertEqual((result.returncode, result.stderr), (0, ''))
+                self.assertFalse(self.pending.exists())
+
+    def test_cleanup_queue_failure_warns_without_changing_status(self):
+        self.queue.mkdir(parents=True)
+        self.pending.write_text('occupied')
+        for status in (0, 23):
+            with self.subTest(status=status):
+                result = self.launch('/bin/sh', '-c', f'printf done; exit {status}')
+                self.assertEqual((result.returncode, result.stdout), (status, 'done'))
+                self.assertIn('warning: could not queue Nix cleanup', result.stderr)
+                self.assertEqual(self.pending.read_text(), 'occupied')
 
     def test_native_commands_restore_python_ignored_signals(self):
         for name in ('SIGPIPE', 'SIGXFZ', 'SIGXFSZ'):
@@ -446,6 +501,7 @@ exec ''' + shlex.quote(sys.executable) + ''' "$@"
                 self.assertEqual(list((self.project / '.work/nix').glob('stage.*')), [])
 
     def test_concurrent_commands_keep_independent_roots_until_each_command_exits(self):
+        self.queue.mkdir(parents=True)
         second = self.directory / 'second immutable environment'
         shutil.copytree(self.environment, second, symlinks=True)
         command = [str(self.project / 'tool/dev'), 'python3', '-I', '-c',
@@ -480,12 +536,15 @@ exec ''' + shlex.quote(sys.executable) + ''' "$@"
         self.assertEqual((work / 'environment').resolve(), second)
         self.assertEqual({path.resolve() for path in work.glob('stage.*/environment')},
                          {self.environment, second})
+        self.assertFalse(self.pending.exists())
         other.communicate(input='x', timeout=5)
         self.assertEqual(other.returncode, 0)
+        self.pending.rmdir()
         self.assertTrue(first_root.is_symlink())
         first.terminate()
         first.communicate(timeout=5)
         self.assertEqual(first.returncode, 143)
+        self.assertTrue(self.pending.is_dir())
         self.assertEqual(list(work.glob('stage.*')), [])
         self.assertEqual((work / 'environment').resolve(), second)
 

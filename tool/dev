@@ -65,16 +65,23 @@ for stale in "$work"/stage.*; do
     rm -rf "$stale"
 done
 staging=$(mktemp -d "$work/stage.XXXXXX")
-printf '%s\n' "$$" > "$staging/pid"
-source="$staging/source"
-mkdir "$source"
 child=
 cleanup() {
     if [ -n "$child" ]; then
         kill -TERM "$child" 2>/dev/null || true
         wait "$child" 2>/dev/null || true
     fi
-    rm -rf "$staging"
+    rm -rf "$staging" || return 0
+    # Release this invocation's root before notifying the optional host worker.
+    # Concurrent completions share one empty marker until the worker takes it.
+    case "${HOME:-}" in
+        /*)
+            queue="$HOME/.local/state/nix/gc-requests"
+            if [ -d "$queue" ] && ! mkdir -p "$queue/pending" 2>/dev/null; then
+                printf '%s\n' "dev: warning: could not queue Nix cleanup in $queue" >&2 || true
+            fi
+            ;;
+    esac
 }
 forward_signal() {
     trap '' HUP INT TERM
@@ -89,6 +96,9 @@ trap cleanup 0
 trap 'forward_signal HUP 129' HUP
 trap 'forward_signal INT 130' INT
 trap 'forward_signal TERM 143' TERM
+printf '%s\n' "$$" > "$staging/pid"
+source="$staging/source"
+mkdir "$source"
 
 stage() {
     relative=$1

@@ -4,6 +4,20 @@ This repository maintains a pinned shared Nix toolchain and the `nix-project-dev
 
 Two first-party bootstrap files give a project a single entry point: `./tool/dev` for its shell, `./tool/dev COMMAND` for a command, and `./tool/dev --profile NAME` for optional tools. The launcher filters evaluation inputs, holds a Nix root while the command runs, and releases disposable staging afterward. Ambiguous orphan stages are preserved rather than deleting a possibly live root. Each consumer owns its flake, profiles, source allowlist and any language setup. Consumers do not need this repository, Git, a system Python or a separate launcher installation to activate.
 
+## Optional cleanup after activation
+
+On machines with a cleanup worker, opt in by creating the directory
+`$HOME/.local/state/nix/gc-requests` ahead of time. With an absolute `HOME`,
+`tool/dev` creates an empty `pending` directory there after the command or
+evaluation finishes and its temporary stage is removed. This also applies to
+failed runs and handled signals. Multiple completions share the same marker
+until the worker takes it. A queue failure prints a warning to stderr and
+preserves the original exit status.
+
+The launcher leaves active and persistent environment roots in place. Garbage
+collection is handled separately by the host worker. If the queue directory
+is absent, the launcher skips the request.
+
 ## Develop and test
 
 Use Python 3.9 or newer and Git from your own environment. From this repository, run:
