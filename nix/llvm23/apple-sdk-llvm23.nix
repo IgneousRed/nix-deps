@@ -23,7 +23,7 @@ let
     '';
     passthru.sdkroot = sdk + "/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk";
     meta = original.meta // {
-      description = "Apple SDK 14.4 with its six Xcode tool aliases supplied by LLVM 23.1.6";
+      description = "Apple SDK 14.4 with its six Xcode tool aliases supplied by LLVM ${rawBintools.version}";
     };
   };
 in sdk

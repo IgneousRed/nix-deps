@@ -104,9 +104,9 @@
     licenses = [ "perl_5" ];
   };
   MozillaCA = {
-    version = "20261105";
-    url = "https://cpan.metacpan.org/authors/id/L/LW/LWP/Mozilla-CA-20261105.tar.gz";
-    hash = "sha256-sp39BdDwA4CR+rnXoYTo5Ha8JPtd5ZY80j0h0mLgvhA=";
+    version = "20261204";
+    url = "https://cpan.metacpan.org/authors/id/L/LW/LWP/Mozilla-CA-20261204.tar.gz";
+    hash = "sha256-+UW9YcUYjDZYeYHYmITzxNDnf166dZNy2kBernF1WWY=";
     licenses = [ "open_source" ];
   };
   NetHTTP = {
@@ -152,9 +152,9 @@
     licenses = [ "perl_5" ];
   };
   TimeDate = {
-    version = "2.35";
-    url = "https://cpan.metacpan.org/authors/id/A/AT/ATOOMIC/TimeDate-2.35.tar.gz";
-    hash = "sha256-ut3QMGri6G6ewo095UOeUUZD6As3NeQ70Pu0JtczBN4=";
+    version = "2.36";
+    url = "https://cpan.metacpan.org/authors/id/A/AT/ATOOMIC/TimeDate-2.36.tar.gz";
+    hash = "sha256-6MzzDVRtpspSySuyI3dfBlDEG1ICwfFB/b/1GraTbI0=";
     licenses = [ "perl_5" ];
   };
   TryTiny = {

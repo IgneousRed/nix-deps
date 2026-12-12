@@ -1,6 +1,17 @@
 import pathlib,subprocess,json,sys
-root=pathlib.Path(sys.argv[1]).resolve();z3=pathlib.Path(sys.argv[2]);zstd=pathlib.Path(sys.argv[3])
-prefixes={'@@HOMEBREW_PREFIX@@/opt/llvm':str(root),'@@HOMEBREW_CELLAR@@/llvm/23.1.6':str(root),'@@HOMEBREW_PREFIX@@/opt/lld':str(root),'@@HOMEBREW_CELLAR@@/lld/23.1.6':str(root),'@@HOMEBREW_PREFIX@@/opt/z3':str(z3),'@@HOMEBREW_PREFIX@@/opt/zstd':str(zstd),'/opt/homebrew/Cellar/llvm/23.1.6':str(root),'/opt/homebrew/opt/llvm':str(root)}
+root = pathlib.Path(sys.argv[1]).resolve()
+version = sys.argv[2]
+z3, zstd = map(pathlib.Path, sys.argv[3:])
+prefixes = {
+    '@@HOMEBREW_PREFIX@@/opt/llvm': str(root),
+    f'@@HOMEBREW_CELLAR@@/llvm/{version}': str(root),
+    '@@HOMEBREW_PREFIX@@/opt/lld': str(root),
+    f'@@HOMEBREW_CELLAR@@/lld/{version}': str(root),
+    '@@HOMEBREW_PREFIX@@/opt/z3': str(z3),
+    '@@HOMEBREW_PREFIX@@/opt/zstd': str(zstd),
+    f'/opt/homebrew/Cellar/llvm/{version}': str(root),
+    '/opt/homebrew/opt/llvm': str(root),
+}
 record=[];unknown=[]
 for p in sorted(root.rglob('*')):
  if not p.is_file() or p.is_symlink():continue

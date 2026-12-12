@@ -65,7 +65,10 @@ outputs = { nix-deps, nixpkgs, ... }:
 
 Inspecting the root flake or importing `lib` does not build or download compilers. Selecting a derivation's identity evaluates its recipe; building that component or a consumer environment realizes its dependency closure. Optional Git, Node, Rust, SDK and maintenance components stay lazy. The standard-library Python tests and `tool/sync` never invoke Nix or fetch anything. The bootstrap uses each consumer's reviewed lock and existing Nix cache.
 
-Git uses the unmodified binary-cached catalog package, retaining its own helper runtimes rather than selecting the optional source-built Rust/LLVM scope. The shared Odin, Python and native LLVM outputs remain unchanged from `v0.1.0`.
+Git uses the unmodified binary-cached catalog package, retaining its own helper runtimes rather than selecting the optional source-built Rust/LLVM scope. The 0.3.0 Darwin refresh changes the LLVM, Odin, Python and Raylib store paths.
+Keep earlier environments rooted during migration. Compare the old and new
+derivations before building, then verify each consumer with its own checks.
+The launcher files are unchanged from 0.2.2.
 
 With Nix installed, verify the root shape and all declared component identities without building them:
 

@@ -1,8 +1,8 @@
 # LLVM 23 native toolchain
 
-This bundle packages the fixed LLVM/Clang/LLD 23.1.6 Apple Silicon macOS bottles in Nix, builds Odin at `9a6991685ddf663956d9836602eb421e141fc443`, and supplies Raylib 6.2 and Python 3.15.2 from the shared locked nixpkgs catalog. The native bottles require macOS 26 or later. Linux and Intel macOS have not been verified by this candidate.
+This bundle packages the fixed LLVM/Clang/LLD 23.1.7 Apple Silicon macOS bottles in Nix, builds Odin at `9a6991685ddf663956d9836602eb421e141fc443`, and supplies Raylib 6.2 and Python 3.15.2 from the shared locked nixpkgs catalog. The native bottles require macOS 26 or later. Linux and Intel macOS have not been verified by this candidate.
 
-Use nixpkgs revision `9de57ddbd4f8f6001f08020a2db0187e2e499888` with NAR hash `sha256-8omOVUM/+vAkYC4l6/ahB3tEN8S4+nAvGnVrnP8Dw+Q=`. Copy this directory as a unit; its imports are relative and require no sibling checkout or local artifact paths.
+Use nixpkgs revision `9de57ddbd4f8f6001f08020a2db0187e2e499888` with NAR hash `sha256-8omOVUM/+vAkYC4l6/ahB3tEN8S4+nAvGnVrnP8Dw+Q=`. Use this repository’s pinned flake input. The bundle imports are relative and require no sibling checkout or local artifact paths.
 
 ```nix
 toolchain = import ./nix/llvm23/llvm23-toolchain.nix { inherit pkgs; };
@@ -27,7 +27,7 @@ the rebuilt Python/Perl/Rust scope or its source LLVM provider. Its own helpers
 retain catalog Python 3.14.10, Perl 5.42.3 and library outputs, rather than the
 shared Python 3.15.2 and Perl 5.44.0 scope. This approved runtime duplication
 avoids a second source-built LLVM/Rust/Cargo cohort without removing Git
-features. The compiler, SDK, Python and other native recipes are unchanged.
+features. The Git selection is independent of the native compiler and SDK refresh.
 
 `verify-git.py` remains an optional feature-comparison utility for explicit
 runtime/provider work. Supply the selected Git's actual Python and Perl
@@ -42,8 +42,8 @@ selection is checked directly against the catalog derivation in
 `perl-sources.nix` records the updated CPAN runtime/build/test releases. Their
 hashes are public source definitions, not a second resolver. Recipes retain
 catalog build features, outputs and check policies, with only the compatibility
-adaptations needed by the selected releases. Copy the whole unit, including
-these files, compatibility patches and `upstream/` manifest. The lower-level
+adaptations needed by the selected releases. The flake carries the complete unit, including
+these files, compatibility patches and the `upstream/` manifest. The lower-level
 `dependencies` scope remains available on explicit demand; selecting `git` does
 not select that scope.
 
@@ -62,18 +62,18 @@ public Python 3.15 interpreter, not the custom interpreter built by that LLVM.
 GTK-Doc likewise uses the public build interpreter. Tcl stays in the 8.6 ABI
 family for SQLite and the existing Expect 5/DejaGNU test harness.
 
-Rust 1.100.1 uses the upstream Nixpkgs family recipe recorded unchanged under
-`upstream/`, with the locked provider's matching bootstrap/cargo/platform APIs.
-The upstream recipe and its MIT notice are retained byte-for-byte under
-`upstream/`, with official source URLs and hashes in its manifest. Provider-derived
-compatibility patches retain their original scope; `upstream/COPYING` also
-supplies the Nixpkgs license notice for those adaptations.
+Rust 1.100.1 uses the upstream Nixpkgs family recipe fetched by exact
+revision and SHA-256. The [manifest](upstream/manifest.json) records the
+recipe and upstream license URLs and hashes. The adapter passes the
+catalog's Rust builder function directly to the generated expression.
+Interpolating the catalog path into that file would make Nix store a second
+copy of the entire source tree.
 The small owned adapter applies the upstream builder stack correction while
 preserving fatal warnings, both upstream compatibility patches, native and Wasm
 standard libraries, rustc development support and Cargo auditing. Its catalog
 LLVM provider is distinct from the immutable native Odin/fuzzer compiler view;
 neither a global rustup change nor a substitute binary provider is required.
-That shared provider selects LLVM and TableGen 23.1.6, public Python 3.15 for
+That shared provider selects LLVM and TableGen 23.1.7, public Python 3.15 for
 both packaging and lit's psutil environment, and the common CMake/library scope.
 The existing independent catalog compiler still bootstraps those source builds.
 Reuse matching realized outputs or trusted substitutes before building. This
@@ -116,6 +116,11 @@ original upstream script is retained as non-executable data.
 
 ### Compatibility holds
 
+The Apple Silicon bottles are the original LLVM and LLD 23.1.7 pair for
+macOS 26. Both record Z3 5.4.1 (Homebrew compatibility version 6). The later LLVM
+23.1.7_1 bottle requires Z3 5.5.0 (compatibility version 7). Preserve the
+matching pair when updating hashes or the catalog.
+
 1. Cctools remains 1010.6. The 1035.1.102 source removes assembler, prebinding
    and legacy-support source targets installed by the current recipe. Dropping
    those commands or merging a second legacy source is not this upgrade.
@@ -140,7 +145,7 @@ original upstream script is retained as non-executable data.
 2. The SDK preserves every header/framework file. Its six Xcode tool aliases use LLVM 23 rather than retaining cctools/LLVM 21. The SDK setup hook points to the new immutable output.
 3. Clang uses LLVM 23 C++ headers with Apple system C++ link stubs. The stubs come from the locked catalog's SDK 27 package; they are text link descriptions, with runtime symbols supplied by macOS.
 4. The Darwin linker dispatches to `ld64.lld`. The pinned Nix wrapper's hardening capability probe recognizes LLD's `unknown argument` wording as well as `unknown option`; supported checks remain enabled.
-5. Clang uses Apple linker compatibility profile `957.1`, because the bottle's newer Apple linker assumption enables Objective-C class-selector stubs that LLD 23 does not implement. This is a capability profile, not an older installed linker. Regular selector stubs and modern platform-version linking remain enabled. See the [pinned Clang driver](https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-23.1.6/clang/lib/Driver/ToolChains/Darwin.cpp).
+5. Clang uses Apple linker compatibility profile `957.1`, because the bottle's newer Apple linker assumption enables Objective-C class-selector stubs that LLD 23 does not implement. This is a capability profile, not an older installed linker. Regular selector stubs and modern platform-version linking remain enabled. See the [pinned Clang driver](https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-23.1.7/clang/lib/Driver/ToolChains/Darwin.cpp).
 6. Python uses its supported `--with-lto=full` mode. The default ThinLTO build failed when linking its bootstrap executable; full LTO built successfully and passed standard-library and native extension checks. The exact ThinLTO failure cause remains unconfirmed. LTO and validation checks remain enabled. See [CPython's LTO options](https://docs.python.org/3.15/using/configure.html#cmdoption-with-lto).
 7. Nix's original catalog compiler/tools may still be needed as build-time bootstrap inputs. Runtime closure evidence must be checked for the selected consumer outputs. Existing installed packages and old roots must remain until consumer verification succeeds.
 
@@ -177,7 +182,13 @@ ran. Git's separate feature check covers the packaged helpers and transport
 boundaries described above. Optional Node is declared but has not been realized
 or verified by this native consumer.
 
-The current root-flake selection is evaluated, not newly built or runtime-certified here. The refreshed catalog, Rust patch release and public suffix data can change derivation identities.
+For 0.3.0 the native LLVM 23.1.7 package was built on Apple Silicon. Clang
+and LLD produced a WebAssembly module. The packaged Clang wrapper and SDK
+compiled, linked and ran C and C++20 programs using their standard libraries.
+The relocated LLVM library resolves Z3 5.4.1 and Zstd 1.6.0 in the Nix store.
+The full Rust and Cargo recipes were evaluated without building the optional
+compiler stack. See the [root dependency review](../../doc/dependencies.md)
+for the migration and verification scope.
 
 Do not treat a different bundle's build or interpreter/module proofs as evidence
 for this selection: compare exact derivations and recursive references. The

@@ -1,14 +1,45 @@
 """Isolated checks for native-package verification helpers; no Nix builds."""
 
 import importlib.util
+import io
 import os
 from pathlib import Path
+import subprocess
 import sys
+import tarfile
+import tempfile
 import unittest
 from unittest.mock import patch
 
 
 HELPER = Path(__file__).resolve().parents[1] / "nix/llvm23/verify-git.py"
+
+
+class BottleTests(unittest.TestCase):
+    def test_unpack_and_relocate_use_the_selected_version(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            archive = base / "fixture.tar.gz"
+            output = base / "toolchain"
+            version = "23.1.7"
+            with tarfile.open(archive, "w:gz") as tar:
+                data = f"@@HOMEBREW_CELLAR@@/llvm/{version}/lib".encode()
+                item = tarfile.TarInfo(f"llvm/{version}/share/config")
+                item.size = len(data)
+                tar.addfile(item, io.BytesIO(data))
+                link = tarfile.TarInfo(f"llvm/{version}/etc/clang")
+                link.type = tarfile.SYMTYPE
+                link.linkname = "../../../../etc/clang"
+                tar.addfile(link)
+            unpack = [sys.executable, "-I", HELPER.with_name("unpack-llvm.py")]
+            subprocess.run([*unpack, output, version, archive], check=True)
+            self.assertFalse((output / "etc/clang").is_symlink())
+            subprocess.run([sys.executable, "-I", HELPER.with_name("relocate-llvm.py"),
+                            output, version, base / "z3", base / "zstd"], check=True,
+                           stdout=subprocess.PIPE)
+            self.assertEqual((output / "share/config").read_text(), str(output.resolve() / "lib"))
+            mismatch = subprocess.run([*unpack, base / "other", "23.1.6", archive], capture_output=True)
+            self.assertNotEqual(mismatch.returncode, 0)
 
 
 class GitVerificationTests(unittest.TestCase):

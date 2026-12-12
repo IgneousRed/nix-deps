@@ -24,7 +24,7 @@ let
   cmakeMinimal = cmakeRelease pkgs.cmakeMinimal;
   cmake = (cmakeRelease pkgs.cmake).override {
     inherit zlib expat libarchive;
-    curlMinimal = pkgs.curlMinimal.override {
+    curlMinimal = (release "curl" pkgs.curlMinimal).override {
       inherit zlib nghttp2 perl;
       libkrb5 = krb5;
     };
@@ -90,7 +90,7 @@ let
       };
       python3Packages = pkgs.python315.pkgs;
     }).overrideAttrs (old: {
-      # Refresh install-directory context and lit insertion anchors for 23.1.6.
+      # Keep the checked install-directory context and lit insertion anchors.
       # Preserve every loader adaptation, assertion and unrelated provider patch.
       patches = assert lib.assertMsg
         (builtins.length old.patches == 5
@@ -247,8 +247,8 @@ let
     icu ada simdjson simdutf llhttp nbytes nghttp2 nghttp3 ngtcp2 gtest gbenchmark hdrhistogram_c
     libiconvReal libunistring libidn2 publicsuffix-list libpsl krb5 glfw cmake cmakeMinimal libarchive
     libplist libedit tcl expect dejagnu gtk-doc rust libgit2;
-  merve = pkgs.merve.override { inherit simdutf cmake; };
-  curl = pkgs.curl.override {
+  merve = (release "merve" pkgs.merve).override { inherit simdutf cmake; };
+  curl = (release "curl" pkgs.curl).override {
     inherit zstd zlib nghttp2 nghttp3 ngtcp2 libidn2 libpsl perl;
     libkrb5 = krb5;
   };

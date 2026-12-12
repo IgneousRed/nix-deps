@@ -23,14 +23,14 @@
     hash = "sha256-bybUgdGArOPkhjIby58TGtwv1kOGgWi9MEL+Bb7SV8A=";
   };
   sqlite = {
-    version = "3.54.1";
-    url = "https://sqlite.org/2026/sqlite-src-3540100.zip";
-    hash = "sha256-OH5/bK1Hl7F4SMB9RT3GYGkXuzVqbP5aOrr9OMJAxxs=";
+    version = "3.55.0";
+    url = "https://sqlite.org/2026/sqlite-src-3550000.zip";
+    hash = "sha256-JTKYszC7XHgDXbMzRhC3qtPwP5L2B5pmerItWOPJGo8=";
   };
   sqlite_doc = {
-    version = "3.54.1";
-    url = "https://sqlite.org/2026/sqlite-doc-3540100.zip";
-    hash = "sha256-6fY0rCikx7SPXDieSwjAOWVOwUh1EgkrMwzPz9wIFuA=";
+    version = "3.55.0";
+    url = "https://sqlite.org/2026/sqlite-doc-3550000.zip";
+    hash = "sha256-9FwzSyqjdXdpQg1qAUTNysuEo9MK/PsRsR/0TGqHuFg=";
   };
   expat = {
     version = "2.11.0";
@@ -43,30 +43,30 @@
     hash = "sha256-At0Vl4NnenScBK290CtVuKK8x+BU9Rt2tUkZmpFq1YQ=";
   };
   libffiReal = {
-    version = "3.8.2";
-    url = "https://github.com/libffi/libffi/releases/download/v3.8.2/libffi-3.8.2.tar.gz";
-    hash = "sha256-ppn9orCQxLRst5z2DE2s/OSA6wV0LA3mas868XSkf5I=";
+    version = "3.8.3";
+    url = "https://github.com/libffi/libffi/releases/download/v3.8.3/libffi-3.8.3.tar.gz";
+    hash = "sha256-7E7O1JYZFlxaGKZrAKClASUOdOsbDntlR8i+q/lamOI=";
   };
   simdjson = {
-    version = "5.3.0";
-    hash = "sha256-H3VdveURQt6s/zIT2MWmxqUSdPKjNv90O/aXrcztDkA=";
+    version = "5.4.1";
+    hash = "sha256-Z147rvuVhUnmnSUegib+3bVK4ph+JN4R5dv69MU1hlo=";
     owner = "simdjson";
     repo = "simdjson";
-    tag = "v5.3.0";
+    tag = "v5.4.1";
   };
   simdutf = {
-    version = "9.5.0";
-    hash = "sha256-cukWp4Q3+P5LsYmmrcqrKc+E7Bf7HUr2LM9Xanf+73E=";
+    version = "9.5.1";
+    hash = "sha256-QaTfw5jnsgM+0r8j2vvkH6jyyceMCOFmNhlWgk938Kw=";
     owner = "simdutf";
     repo = "simdutf";
-    tag = "v9.5.0";
+    tag = "v9.5.1";
   };
   llhttp = {
-    version = "9.4.4";
-    hash = "sha256-ZJVC37wbsZ7DbqtiaQqe1EVYTsR7tNxXUQT5L8rbACo=";
+    version = "9.5.0";
+    hash = "sha256-5wLmxEb7Ow+Se02Y3RHegQMhOSsMfpHGoH0XwqJaJRk=";
     owner = "nodejs";
     repo = "llhttp";
-    tag = "release/v9.4.4";
+    tag = "release/v9.5.0";
   };
   ada = {
     version = "4.1.1";
@@ -75,12 +75,24 @@
     repo = "ada";
     tag = "v4.1.1";
   };
+  merve = {
+    version = "1.2.3";
+    owner = "nodejs";
+    repo = "merve";
+    tag = "v1.2.3";
+    hash = "sha256-M8GDrUp4kPepX9VR8VdMmJusKKQl7sGx2L64IFtv5nM=";
+  };
   nbytes = {
     version = "0.1.5";
     hash = "sha256-D0RLpE/UWhqFVy7dR5UOy5O5K6kP5Al0P7NaoP5aIOM=";
     owner = "nodejs";
     repo = "nbytes";
     tag = "v0.1.5";
+  };
+  curl = {
+    version = "8.24.0";
+    url = "https://curl.se/download/curl-8.24.0.tar.xz";
+    hash = "sha256-/CGGgXo5ZsyZVn2l1yhLzV7QU41lSmNPZm6+7uvksXQ=";
   };
   nghttp2 = {
     version = "1.71.0";
@@ -130,9 +142,9 @@
     hash = "sha256-mgaESEbWZNcSIWFwDBCmRIDXx7zq0wkZJaeFs4yR7as=";
   };
   publicsuffix-list = {
-    version = "0-unstable-2026-11-29";
-    rev = "a41d76414645d0089818616ea680f45238f35c83";
-    hash = "sha256-lm9qiGtAoTKlq3CpUBQjLgqsaEiCHgIYXS2WqC86z8o=";
+    version = "0-unstable-2026-12-11";
+    rev = "c8a571a2926a4f3c2d414b901c65e97a4fa4ad15";
+    hash = "sha256-4lqTdOBISNj6odGjYcFKAYoI+IW5KExVGj3lmU08j/k=";
   };
   glfw = {
     version = "3.5.1";
@@ -166,8 +178,8 @@
     hash = "sha256-yJzrkJxJUtCXmBJK474mu4MHJTT6ZnNnBRNwuCkRHEo=";
   };
   rustLLVM = {
-    version = "23.1.6";
-    hash = "sha256-zhZdCo2xbt9G9wKTsLsjDZcdA+zn+fi9ygd0hkNe3Rc=";
+    version = "23.1.7";
+    hash = "sha256-ludWHa9zIF44LOKUfviLpsiYQ19V+EUH9Q2qDhD4KXk=";
   };
   libplist = {
     version = "2.8.1";
@@ -187,8 +199,8 @@
     hash = "sha256-FPmvMrF2f/cYR3qPl0rQPDQ0EJfmtD9M5UZE7pdOJo4=";
   };
   gtk-doc = {
-    version = "1.37.0";
-    url = "https://download.gnome.org/sources/gtk-doc/1.37/gtk-doc-1.37.0.tar.xz";
-    hash = "sha256-L6z7Uw3c0gwD7UdY75NOgyYmw5Piys0j/BJJt+0OQkY=";
+    version = "1.37.1";
+    url = "https://download.gnome.org/sources/gtk-doc/1.37/gtk-doc-1.37.1.tar.xz";
+    hash = "sha256-LfqzW6RWi5eVkK8qdpRxTtlkv//wrg4iobZOjXPduuA=";
   };
 }

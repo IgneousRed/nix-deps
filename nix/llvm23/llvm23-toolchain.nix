@@ -7,7 +7,7 @@ let
     python3 = python;
     inherit (dependencies) zstd cctools sigtool perl;
   };
-  llvmTools = pkgs.runCommand "llvm-tools-23.1.6" { version = "23.1.6"; } ''
+  llvmTools = pkgs.runCommand "llvm-tools-${native.version}" { inherit (native) version; } ''
     mkdir -p "$out/bin"
     for program in ${native}/bin/*; do
       case "$(basename "$program")" in clang|clang++|clang-23|clang-cl|clang-cpp) continue ;; esac
@@ -15,15 +15,15 @@ let
     done
     ln -s ${native}/lib "$out/lib"
   '';
-  lldTools = pkgs.runCommand "lld-23.1.6" { version = "23.1.6"; } ''
+  lldTools = pkgs.runCommand "lld-${native.version}" { inherit (native) version; } ''
     mkdir -p "$out/bin"
     for program in ld.lld ld64.lld lld lld-link wasm-ld; do ln -s ${native}/bin/$program "$out/bin/$program"; done
   '';
   darwinLd = pkgs.writeShellScriptBin "ld" ''
     exec ${native}/bin/ld64.lld "$@"
   '';
-  rawBintools = pkgs.runCommand "llvm-binutils-23.1.6" {
-    version = "23.1.6";
+  rawBintools = pkgs.runCommand "llvm-binutils-${native.version}" {
+    inherit (native) version;
     passthru = { isLLVM = true; targetPrefix = ""; llvm = native; lld = native; };
   } ''
     mkdir -p "$out/bin"

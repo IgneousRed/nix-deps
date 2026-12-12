@@ -9,7 +9,7 @@ contains the unmodified package sets. `lib.toolchain` selects the reviewed
 platform recipes. `lib.mkToolchain { system = ...; }` selects the same recipes
 and package sets, not a configurable second provider.
 
-The `0.1.1` release uses these selections (all source pins unchanged from `0.1.0`):
+The `0.3.0` release uses these selections.
 
 | Component | Exact selection |
 | --- | --- |
@@ -17,14 +17,14 @@ The `0.1.1` release uses these selections (all source pins unchanged from `0.1.0
 | Nixpkgs NAR | `sha256-8omOVUM/+vAkYC4l6/ahB3tEN8S4+nAvGnVrnP8Dw+Q=` |
 | Odin | `dev-2026-11a`, `9a6991685ddf663956d9836602eb421e141fc443` |
 | Odin unpacked source | `sha256-LzvPcA6CA0p9DZi1cuFUizDPkVODMZ0OC9/y+NAO0Kc=` |
-| Darwin native LLVM/Clang/LLD | `23.1.6`; immutable GHCR bottle digests/hashes in `nix/llvm23/llvm23-package.nix` |
+| Darwin native LLVM/Clang/LLD | `23.1.7`; immutable GHCR bottle digests/hashes in `nix/llvm23/llvm23-package.nix` |
 | Linux LLVM/Clang/LLD | `22.1.8`, from the locked catalog |
 | Python | `3.15.2`; Darwin full-LTO native compiler recipe, Linux catalog recipe |
 | Raylib | `6.2`, native static and dynamic bindings preserved |
 | Git | Unmodified binary-cached catalog `pkgs.git` `2.56.1` on both platforms |
 | Node | `26.13.1` stable LTS, optional |
 | Optional lower-level Rust/Cargo | `1.100.1`; unchanged upstream family and exact source/bootstrap hashes in the pinned fetched upstream recipe |
-| Public suffix data | `a41d76414645d0089818616ea680f45238f35c83` (2026-11-29) |
+| Public suffix data | `c8a571a2926a4f3c2d414b901c65e97a4fa4ad15` (2026-12-11) |
 
 The native source overrides and their hashes live in
 `nix/llvm23/native-sources.nix`; CPAN runtime/build/test sources and licenses live
@@ -32,7 +32,47 @@ in `nix/llvm23/perl-sources.nix`. The locked catalog owns all other transitive
 source pins and hashes. `nix/llvm23/SHA256SUMS` covers the portable recipe unit;
 the upstream manifest records the exact fetched Nixpkgs recipe provenance; third-party source copies are not tracked.
 
-## Read-only update review
+## Native dependency review for 0.3.0
+
+The 2026-12-12 review selected SQLite 3.55.0, curl 8.24.0 (full and
+minimal), libffi 3.8.3, gtk-doc 1.37.1, simdjson 5.4.1, simdutf 9.5.1,
+llhttp 9.5.0, merve 1.2.3 and the public suffix revision above. Mozilla-CA
+20261204 and TimeDate 2.36 were the two newer stable releases among the
+31 pinned CPAN distributions. Both upstream archive checksums and license
+identifiers were checked. SQLite's source and documentation matched the
+upstream SHA3-256 values. The existing SQLite test patch still applies.
+
+The newest Nixpkgs snapshots reviewed (`67e84622` and `aa994752`) select
+Odin `dev-2026-12`. Consumers depend on the November parser and compiler
+stamp. The 26.11 branch at `4d32be5e` retained that compiler, but diverged
+from the shared input and changed all 42 sampled derivation/output pairs.
+Switching catalog branches would require a coordinated migration. Keep the
+current input and its Python 3.15.2, Node 26.13.1 and OpenSSL 3.5.9 providers
+together. Python 3.15.3, Node 26.15.0 and OpenSSL 3.5.10 remain catalog
+update candidates. In particular, Node 26.15.0 changes the required libuv,
+GTest and histogram patches. Linux retains LLVM 22.1.8.
+
+The Darwin LLVM 23.1.7 and LLD 23.1.7 archives use Z3 5.4.1. The LLVM
+23.1.7_1 rebuild moved to a different Z3 ABI. New store paths are required for
+Odin, both Raylib variants, the SDK wrappers and the full-LTO Python output.
+The earlier native LLVM output alone had a NAR size of 1,871,510,264 bytes.
+The new one measured 1,871,521,192 bytes and its recursive closure measured
+1,906,460,520 bytes. Budget for overlapping closures until each consumer
+verifies its new root.
+
+The checkout and a Git-free export produced the same 64 identities from
+`test/toolchains.nix`. All ten Linux toolchain pairs and Darwin Git matched
+0.2.3. The new Darwin Odin, Python, Raylib and optional Node recipes were
+evaluated only. Native Linux execution remains unverified. Keep existing
+consumer roots until the corresponding builds and project checks pass.
+
+The Rust adapter now passes the locked builder function to the fetched
+family expression. This avoids a redundant 220,934,216-byte Nixpkgs source
+NAR reference. The adapter change alone preserved all identities in
+`test/toolchains.nix`. This is a logical archive size, not measured disk
+space recovered.
+
+## Earlier read-only review for 0.1.0
 
 Reviewed on 2026-11-29 against upstream GitHub releases/tags, the official
 kernel.org Git directory, CPAN and MetaCPAN release metadata, GNU source/patch

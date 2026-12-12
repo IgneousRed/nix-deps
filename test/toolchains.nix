@@ -39,10 +39,18 @@ assert builtins.all (name:
   && armPkgs.lib.hasInfix (builtins.unsafeDiscardStringContext "${armPkgs.git}/bin") flake.packages.aarch64-linux.${name}.text)
   [ "check-deps" "check-publication" ];
 assert native.odin.version == "dev-2026-11a";
-assert native.native.version == "23.1.6";
+assert native.native.version == "23.1.7";
+assert flake.lib.pkgs.aarch64-darwin.z3.version == "5.4.1";
+assert flake.lib.toolchain.x86_64-linux.llvmPackages.llvm.version == "22.1.8";
+assert native.dependencies.sqlite.version == "3.55.0";
+assert native.dependencies.curl.version == "8.24.0";
+assert native.dependencies.perlPackages.MozillaCA.version == "20261204";
+assert native.dependencies.perlPackages.TimeDate.version == "2.36";
 assert native.python.version == "3.15.2";
 assert native.dependencies.rust.packages.stable.rustc.version == "1.100.1";
 {
+  # llvmPackages.llvm is the tool view, not the compiler bottle it links to.
+  nativeLLVM = identity native.native;
   systems = builtins.listToAttrs (map (system: {
     name = system;
     value = selected system;

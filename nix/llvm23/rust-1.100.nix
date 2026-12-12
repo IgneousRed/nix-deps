@@ -6,13 +6,13 @@ let
     sha256 = "70c8a575fa4bd7f7f11db229c04d7f0651aa936d9be21be8a4b0a8a6f5eecee4";
   });
   anchor = "import ./default.nix";
-  # Fetch the unchanged upstream family by exact hash; use the existing locked API.
-  family = builtins.toFile "rust-1_100.nix" (
+  # Pass the locked function directly. Interpolating pkgs.path into the generated
+  # file makes Nix copy the entire catalog into a second store path.
+  family = import (builtins.toFile "rust-1_100.nix" (
     assert lib.assertMsg (builtins.length (lib.splitString anchor provider) == 2)
       "Review the Rust family provider import";
-    lib.replaceStrings [ anchor ]
-      [ "import ${pkgs.path}/pkgs/development/compilers/rust/default.nix" ] provider
-  );
+    "mkRust: " + lib.replaceStrings [ anchor ] [ "mkRust" ] provider
+  )) (import (pkgs.path + "/pkgs/development/compilers/rust/default.nix"));
   selected = set: set // { rust_1_100 = rust; llvmPackages_23 = llvmPackages; };
   base = pkgs.callPackage family {
     llvmPackages_23 = llvmPackages;
