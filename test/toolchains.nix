@@ -43,6 +43,9 @@ assert native.native.version == "23.1.7";
 assert flake.lib.pkgs.aarch64-darwin.z3.version == "5.4.1";
 assert flake.lib.toolchain.x86_64-linux.llvmPackages.llvm.version == "22.1.8";
 assert native.dependencies.sqlite.version == "3.55.0";
+assert builtins.all (patch:
+  !(flake.lib.pkgs.aarch64-darwin.lib.hasSuffix "-sqlite-3.53.3-fix-fts3corrupt4-test.patch" (toString patch)))
+  native.dependencies.sqlite.patches;
 assert native.dependencies.curl.version == "8.24.0";
 assert native.dependencies.perlPackages.MozillaCA.version == "20261204";
 assert native.dependencies.perlPackages.TimeDate.version == "2.36";

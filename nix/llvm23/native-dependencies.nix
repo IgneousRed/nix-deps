@@ -146,7 +146,11 @@ let
       "Review the catalog GLFW compatibility patches";
       [ (builtins.path { path = ./glfw-3.5-x11.patch; name = "glfw-x11.patch"; }) ];
   });
-  sqlite = ((release "sqlite" pkgs.sqlite).overrideAttrs (_: {
+  sqlite = ((release "sqlite" pkgs.sqlite).overrideAttrs (old: {
+    # SQLite 3.55 already tests the same corruption error on both byte orders.
+    patches = builtins.filter
+      (patch: !(lib.hasSuffix "-sqlite-3.53.3-fix-fts3corrupt4-test.patch" (toString patch)))
+      (old.patches or [ ]);
     docsrc = pkgs.fetchurl { inherit (sources.sqlite_doc) url hash; };
   })).override { inherit zlib tcl; };
   zstd = if lib.versionAtLeast pkgs.zstd.version sources.zstd.version then pkgs.zstd else

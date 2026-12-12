@@ -9,7 +9,7 @@ contains the unmodified package sets. `lib.toolchain` selects the reviewed
 platform recipes. `lib.mkToolchain { system = ...; }` selects the same recipes
 and package sets, not a configurable second provider.
 
-The `0.3.0` release uses these selections.
+The `0.3.1` release uses these selections.
 
 | Component | Exact selection |
 | --- | --- |
@@ -32,7 +32,7 @@ in `nix/llvm23/perl-sources.nix`. The locked catalog owns all other transitive
 source pins and hashes. `nix/llvm23/SHA256SUMS` covers the portable recipe unit;
 the upstream manifest records the exact fetched Nixpkgs recipe provenance; third-party source copies are not tracked.
 
-## Native dependency review for 0.3.0
+## Native dependency review for 0.3.0 and 0.3.1
 
 The 2026-12-12 review selected SQLite 3.55.0, curl 8.24.0 (full and
 minimal), libffi 3.8.3, gtk-doc 1.37.1, simdjson 5.4.1, simdutf 9.5.1,
@@ -40,9 +40,28 @@ llhttp 9.5.0, merve 1.2.3 and the public suffix revision above. Mozilla-CA
 20261204 and TimeDate 2.36 were the two newer stable releases among the
 31 pinned CPAN distributions. Both upstream archive checksums and license
 identifiers were checked. SQLite's source and documentation matched the
-upstream SHA3-256 values. The existing SQLite test patch still applies.
+upstream SHA3-256 values.
 
-The newest Nixpkgs snapshots reviewed (`67e84622` and `aa994752`) select
+Use 0.3.1 for the Darwin migration. The 0.3.0 SQLite build failed during
+patching because 3.55.0 already contains the catalog's correction for
+`fts3corrupt4.test`. The patch applies in reverse to the verified source.
+The 0.3.1 recipe filters out that backport by name. It preserves the other
+catalog adaptations and the existing test policy. This changes the Darwin
+SQLite, Python and maintenance command identities. LLVM and Odin retain
+their 0.3.0 identities.
+
+Darwin verification of the correction covered SQLite full-text search and
+database integrity, Python 3.15.2 with full LTO and Clang 23.1.7, compression
+round trips, a compiled Python extension, an authenticated dependency check
+and the packaged publication checker. The catalog disables SQLite's standalone
+test suite on this target. These checks exercise the installed binaries.
+The same Apple Silicon build produced CMake 4.5.1 and Odin
+`dev-2026-11a:9a6991685`. Both C and Odin programs linked and ran against
+the static and dynamic Raylib 6.2 libraries. The tests round-tripped a color
+without opening a window. The static macOS link requires QuartzCore, which
+Odin's Raylib binding already includes.
+
+The Nixpkgs snapshots reviewed (`67e84622`, `aa994752` and `270093f8`) select
 Odin `dev-2026-12`. Consumers depend on the November parser and compiler
 stamp. The 26.11 branch at `4d32be5e` retained that compiler, but diverged
 from the shared input and changed all 42 sampled derivation/output pairs.
@@ -60,11 +79,11 @@ The new one measured 1,871,521,192 bytes and its recursive closure measured
 1,906,460,520 bytes. Budget for overlapping closures until each consumer
 verifies its new root.
 
-The checkout and a Git-free export produced the same 64 identities from
-`test/toolchains.nix`. All ten Linux toolchain pairs and Darwin Git matched
-0.2.3. The new Darwin Odin, Python, Raylib and optional Node recipes were
-evaluated only. Native Linux execution remains unverified. Keep existing
-consumer roots until the corresponding builds and project checks pass.
+For 0.3.0 and 0.3.1 the checkout and a Git-free export produced the same 64
+identities per release from `test/toolchains.nix`. All ten Linux toolchain
+pairs and Darwin Git matched 0.2.3. Native Linux execution and the optional
+Darwin Node and Rust builds remain unverified. Keep existing consumer roots
+until the corresponding builds and project checks pass.
 
 The Rust adapter now passes the locked builder function to the fetched
 family expression. This avoids a redundant 220,934,216-byte Nixpkgs source

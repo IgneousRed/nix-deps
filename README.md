@@ -65,7 +65,7 @@ outputs = { nix-deps, nixpkgs, ... }:
 
 Inspecting the root flake or importing `lib` does not build or download compilers. Selecting a derivation's identity evaluates its recipe; building that component or a consumer environment realizes its dependency closure. Optional Git, Node, Rust, SDK and maintenance components stay lazy. The standard-library Python tests and `tool/sync` never invoke Nix or fetch anything. The bootstrap uses each consumer's reviewed lock and existing Nix cache.
 
-Git uses the unmodified binary-cached catalog package, retaining its own helper runtimes rather than selecting the optional source-built Rust/LLVM scope. The 0.3.0 Darwin refresh changes the LLVM, Odin, Python and Raylib store paths.
+Git uses the unmodified binary-cached catalog package, retaining its own helper runtimes rather than selecting the optional source-built Rust/LLVM scope. Use 0.3.1 or later for the Darwin refresh. Version 0.3.0 has a SQLite patch conflict. The refresh changes the LLVM, Odin, Python and Raylib store paths.
 Keep earlier environments rooted during migration. Compare the old and new
 derivations before building, then verify each consumer with its own checks.
 The launcher files are unchanged from 0.2.2.
@@ -99,6 +99,12 @@ consumer-owned `scripts/` files are not moved or removed automatically. Local ed
 The tracked lock is `nix-project-dev.lock.json`: logical source name, version, full revision and SHA-256 for each executable. It contains no filesystem paths to the maintainer's checkout. `tool/sync check PROJECT` compares it and both executables with the **committed** source, offline. Activation never reads the lock. Consumer tests can independently check the vendored bytes against the lock without the owner repository.
 
 Updates are assembled outside the active checkout. The requested output appears only after both files and the lock verify. If the updater is killed before handoff, the active checkout stays unchanged; an unfinished detached worktree in a temporary sibling may be removed with ordinary Git worktree cleanup after confirming it is unused. A maintainer needs the selected source commit in a local clone; sync never fetches it automatically. Flake pins and launcher-lock revisions are separate and may select the same release commit.
+
+Finish active launches before integrating a bootstrap update. A shell can
+read more of `tool/dev` after a long Nix build. Overwriting that file in
+place can make the running shell execute part of the new script and skip
+the requested command. If you must replace a live script, write the complete
+executable beside it and rename it over the old file atomically.
 
 ## Shared maintenance and publication
 
